@@ -12,6 +12,8 @@ interface TaskTimerProps {
   onPause: (taskId: string) => void;
   compact?: boolean;
   disabled?: boolean;
+  authoritative?: boolean;
+  busy?: boolean;
 }
 
 const MAX_TIMER_DURATION_MS = 8 * 60 * 60 * 1000; // 8 hours
@@ -35,7 +37,9 @@ export const TaskTimer: React.FC<TaskTimerProps> = ({
   onStart,
   onPause,
   compact = false,
-  disabled = false
+  disabled = false,
+  authoritative = false,
+  busy = false
 }) => {
   const { theme } = useTheme();
   const [currentTime, setCurrentTime] = useState(() => elapsedTime);
@@ -72,7 +76,7 @@ export const TaskTimer: React.FC<TaskTimerProps> = ({
 
   // Tick only while active.
   useEffect(() => {
-    if (!isActive || disabled) return;
+    if (authoritative || !isActive || disabled) return;
 
     // New active session: initialize notification throttle baseline.
     if (lastNotificationTimeRef.current === 0) {
@@ -114,7 +118,7 @@ export const TaskTimer: React.FC<TaskTimerProps> = ({
     return () => {
       window.clearInterval(interval);
     };
-  }, [isActive, disabled]);
+  }, [isActive, disabled, authoritative]);
 
   // When inactive, keep latest authoritative elapsed time to avoid display jumps.
   useEffect(() => {
@@ -142,6 +146,7 @@ export const TaskTimer: React.FC<TaskTimerProps> = ({
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
+  const displayed = authoritative ? elapsedTime : currentTime;
   return (
     <div className={`timer-component flex items-center gap-1 text-sm ${compact ? 'text-xs' : ''}`} data-testid="task-timer">
       <Clock className={`${compact ? "w-2.5 h-2.5" : "w-3 h-3 sm:w-4 sm:h-4"} ${theme === 'dark' ? 'text-gray-300' : 'text-gray-500'}`} />
@@ -150,17 +155,18 @@ export const TaskTimer: React.FC<TaskTimerProps> = ({
         : (theme === 'dark' ? 'text-gray-300' : 'text-gray-600')
         }`} data-testid="elapsed-time">
         {compact ? (
-          <span>{formatTimeCompact(currentTime)}</span>
+          <span>{formatTimeCompact(displayed)}</span>
         ) : (
           <>
-            <span className="hidden sm:inline">{formatTime(currentTime)}</span>
-            <span className="sm:hidden">{formatTimeCompact(currentTime)}</span>
+            <span className="hidden sm:inline">{formatTime(displayed)}</span>
+            <span className="sm:hidden">{formatTimeCompact(displayed)}</span>
           </>
         )}
       </span>
       {!disabled && (
         isActive ? (
           <button
+            type="button" disabled={busy}
             onClick={(e) => {
               e.stopPropagation();
               onPause(taskId);
@@ -175,6 +181,7 @@ export const TaskTimer: React.FC<TaskTimerProps> = ({
           </button>
         ) : (
           <button
+            type="button" disabled={busy}
             onClick={(e) => {
               e.stopPropagation();
               onStart(taskId);

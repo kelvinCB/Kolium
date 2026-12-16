@@ -15,13 +15,17 @@ interface TaskItemProps {
   onToggleExpand: (id: string) => void;
   onStatusChange: (id: string, status: TaskStatus) => void;
   onEdit: (task: Task) => void;
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
+  recoverableDelete?: boolean;
+  compactIndent?: boolean;
   onAddChild: (parentId: string) => void;
   hasChildren: boolean;
   canComplete: boolean;
   onStartTimer?: (taskId: string) => void;
   onPauseTimer?: (taskId: string) => void;
   getElapsedTime?: (taskId: string) => number;
+  authoritativeTimer?: boolean;
+  timerBusy?: (taskId:string)=>boolean;
   onTaskClick?: (taskId: string) => void;
   allTasks: Task[];
   showError?: (message: string) => void;
@@ -34,12 +38,16 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   onStatusChange,
   onEdit,
   onDelete,
+  recoverableDelete,
+  compactIndent,
   onAddChild,
   hasChildren,
   canComplete,
   onStartTimer,
   onPauseTimer,
   getElapsedTime,
+  authoritativeTimer,
+  timerBusy,
   onTaskClick,
   allTasks,
   showError
@@ -66,6 +74,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
 
   // Robust calculation for depth and children to handle potential API/State sync issues
   const effectiveDepth = task.parentId ? getTaskDepth(task, allTasks) : 0;
+  const visualDepth = compactIndent ? Math.min(effectiveDepth, 4) : effectiveDepth;
   const effectiveHasChildren = hasChildren || allTasks.some(t => t.parentId === task.id);
 
   useEffect(() => {
@@ -111,7 +120,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   };
 
   const handleConfirmDelete = () => {
-    onDelete(task.id);
+    onDelete?.(task.id);
   };
 
   const handleCancelDelete = () => {
@@ -136,8 +145,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({
         `}
         style={{
           marginLeft: isMobile
-            ? `${effectiveDepth * 12}px`
-            : `${effectiveDepth * 24}px`,
+            ? `${visualDepth * 12}px`
+            : `${visualDepth * 24}px`,
           borderLeftWidth: isOverdue ? '4px' : '1px'
         }}
         data-testid="task-item"
@@ -165,6 +174,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
               disabled={!hasChildren}
               data-testid="expand-button"
               aria-label={isExpanded ? "Collapse" : "Expand"}
+              aria-expanded={hasChildren ? isExpanded : undefined}
             >
               {isExpanded ? <ChevronDown size={15} strokeWidth={2.5} /> : <ChevronRight size={15} strokeWidth={2.5} />}
             </button>
@@ -301,7 +311,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                   >
                     <span>{t('tasks.add_subtask')}</span>
                   </button>
-                  <div className={`border-t ${theme === 'dark' ? 'border-gray-700' : 'border-gray-100'}`}></div>
+                  {onDelete && <><div className={`border-t ${theme === 'dark' ? 'border-gray-700' : 'border-gray-100'}`}></div>
                   <button
                     className={`block w-full px-3 py-2 text-left text-sm ${theme === 'dark' ? 'text-red-400 hover:bg-red-900' : 'text-red-600 hover:bg-red-50'}`}
                     onClick={(e) => {
@@ -310,8 +320,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                     }}
                     data-testid="delete-task-button"
                   >
-                    <span>{t('common.delete')}</span>
-                  </button>
+                    <span>{recoverableDelete ? 'Mover a la papelera' : t('common.delete')}</span>
+                  </button></>}
                 </div>
               )}
             </div>
@@ -348,6 +358,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                 taskId={task.id}
                 isActive={task.timeTracking.isActive}
                 elapsedTime={getElapsedTime(task.id)}
+                authoritative={authoritativeTimer} busy={timerBusy?.(task.id)}
                 onStart={onStartTimer}
                 onPause={onPauseTimer}
                 compact={true}
@@ -387,12 +398,13 @@ export const TaskItem: React.FC<TaskItemProps> = ({
         onClose={handleCancelDelete}
         onConfirm={handleConfirmDelete}
         taskTitle={task.title}
+        recoverable={recoverableDelete}
       />
       {/* Connecting line for children (visual cue) */}
       {hasChildren && isExpanded && (
         <div
-          className={`absolute bottom-0 left-[${(task.depth * 28) + 12}px] w-px h-2 ${theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200'}`}
-          style={{ left: `${(task.depth * 28) + 15}px`, top: '100%' }} // Adjust based on layout
+          className={`absolute bottom-0 left-[${((compactIndent ? visualDepth : task.depth) * 28) + 12}px] w-px h-2 ${theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200'}`}
+          style={{ left: `${((compactIndent ? visualDepth : task.depth) * 28) + 15}px`, top: '100%' }} // Adjust based on layout
         />
       )}
     </div>

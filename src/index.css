@@ -44,3 +44,10 @@
     scroll-behavior: auto !important;
   }
 }
+/* Amplify dialogs use the same light/dark form palette as the Kolium shell. */
+.dark .kolium-dashboard-dialog :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+  color: #f3f4f6;
+  background-color: #111827;
+  border-color: #4b5563;
+}
+.kolium-dashboard-dialog :is(input, select, textarea) { max-width: 100%; }

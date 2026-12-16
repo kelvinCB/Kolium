@@ -1,7 +1,74 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Attachment } from '../utils/attachmentUtils';
 import { FileText, Image, Film, Download, Trash2, ExternalLink } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+
+const privatePath = (url: string): string | null => {
+    const pattern = /^\/api\/upload\/attachments\/[0-9a-f-]{36}\/[0-9]+_[a-zA-Z0-9._-]{1,230}$/i;
+    if (pattern.test(url)) return url;
+    try {
+        // Existing links to this project's Attachments bucket use the same owner-scoped path.
+        const configured = new URL(import.meta.env.VITE_SUPABASE_URL);
+        const legacy = new URL(url);
+        if (legacy.origin !== configured.origin) return null;
+        const path = decodeURIComponent(legacy.pathname).replace(/^\/storage\/v1\/object\/public\/Attachments\//, '/api/upload/attachments/');
+        return pattern.test(path) ? path : null;
+    } catch {
+        return null;
+    }
+};
+
+function PrivateAttachmentActions({ path, name }: { path: string; name: string }) {
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState('');
+    const [preview, setPreview] = useState<Blob | null>(null);
+    const [previewUrl, setPreviewUrl] = useState('');
+    useEffect(() => {
+        if (!preview) return;
+        const url = URL.createObjectURL(preview);
+        setPreviewUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [preview]);
+    const open = async (view: boolean) => {
+        setPending(true);
+        setError('');
+        try {
+            const { taskService } = await import('../services/taskService');
+            const blob = await taskService.downloadPrivateAttachment(path);
+            if (view && /^(image\/(png|jpeg|gif|webp)|video\/mp4|audio\/mpeg)$/.test(blob.type)) {
+                setPreview(blob);
+                return;
+            }
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = name;
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        } catch {
+            setError('Could not open this attachment. Check your session and try again.');
+        } finally {
+            setPending(false);
+        }
+    };
+    return (
+        <div className="space-y-1 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+                <button type="button" disabled={pending} data-testid="attachment-view-link" className="hover:underline" onClick={() => void open(true)}>View</button>
+                <button type="button" disabled={pending} data-testid="attachment-download-btn" className="hover:underline" onClick={() => void open(false)}>Download</button>
+                {pending && <span role="status">Loading…</span>}
+            </div>
+            {error && <p role="alert">{error}</p>}
+            {preview && previewUrl && (
+                preview.type.startsWith('image/') ? <img src={previewUrl} alt={name} className="max-h-40 rounded" /> :
+                    preview.type.startsWith('video/') ? <video src={previewUrl} controls className="max-h-40 rounded" /> :
+                        <audio src={previewUrl} controls />
+            )}
+        </div>
+    );
+}
 
 interface AttachmentListProps {
     attachments: Attachment[];
@@ -28,7 +95,9 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
 
     return (
         <div className="space-y-3">
-            {attachments.map((att, index) => (
+            {attachments.map((att, index) => {
+                const path = privatePath(att.url);
+                return (
                 <div
                     key={`${att.name}-${index}`}
                     data-testid="attachment-item"
@@ -40,7 +109,7 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
                     {/* Icon / Preview */}
                     <div className={`p-2 rounded-lg mr-3 ${theme === 'dark' ? 'bg-gray-700' : 'bg-gray-50'
                         }`}>
-                        {att.type === 'image' ? (
+                        {att.type === 'image' && !path ? (
                             <img
                                 src={att.url}
                                 alt={att.name}
@@ -53,7 +122,7 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
                             />
                         ) : null}
                         {/* Fallback Icon (hidden if image loads successfully) */}
-                        <div className={`${att.type === 'image' ? 'hidden' : 'block'}`}>
+                        <div className={`${att.type === 'image' && !path ? 'hidden' : 'block'}`}>
                             {getIcon(att.type)}
                         </div>
                     </div>
@@ -69,7 +138,7 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
                                 }`}>
                                 {att.type}
                             </span>
-                            <a
+                            {path ? <PrivateAttachmentActions key={path} path={path} name={att.name} /> : <a
                                 href={att.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
@@ -78,13 +147,13 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
                                     }`}
                             >
                                 View <ExternalLink size={10} />
-                            </a>
+                            </a>}
                         </div>
                     </div>
 
                     {/* Actions */}
                     <div className="flex items-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
-                        <a
+                        {!path && <a
                             href={att.url}
                             download={att.name}
                             target="_blank"
@@ -95,7 +164,7 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
                             title="Download"
                         >
                             <Download size={16} />
-                        </a>
+                        </a>}
 
                         {!readonly && onDelete && (
                             <button
@@ -111,7 +180,8 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
                         )}
                     </div>
                 </div>
-            ))}
+                );
+            })}
         </div>
     );
 };

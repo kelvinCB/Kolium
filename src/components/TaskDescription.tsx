@@ -5,7 +5,7 @@ import { Task } from '../types/Task';
 
 interface TaskDescriptionProps {
   task: Task;
-  onEdit: (task: Task) => void;
+  onEdit?: (task: Task) => void;
   className?: string; // Container classes
   lines?: 1 | 2 | 3;
 }
@@ -30,7 +30,7 @@ export const TaskDescription: React.FC<TaskDescriptionProps> = ({ task, onEdit, 
   const clampClass = lineClampClasses[lines];
   const baseClasses = `${className} ${textColorClass}`;
 
-  if (isLong) {
+  if (isLong && onEdit) {
     const displayMax = maxLength - 3;
     const descriptionPrefix = text.substring(0, displayMax);
     const lastSpaceIndex = descriptionPrefix.lastIndexOf(' ');
@@ -55,7 +55,7 @@ export const TaskDescription: React.FC<TaskDescriptionProps> = ({ task, onEdit, 
   }
 
   return (
-    <p className={`${baseClasses} ${clampClass}`}>
+    <p className={`${baseClasses} ${onEdit ? clampClass : 'whitespace-pre-wrap break-words'}`}>
       {text}
     </p>
   );

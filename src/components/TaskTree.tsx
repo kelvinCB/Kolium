@@ -8,15 +8,19 @@ import { useTheme } from '../contexts/ThemeContext';
 interface TaskTreeProps {
   nodes: TaskNode[];
   expandedNodes: Set<string>;
-  allTasks: TaskNode[];
+  allTasks: Task[];
   onToggleExpand: (id: string) => void;
   onStatusChange: (id: string, status: TaskStatus) => void;
   onEdit: (task: TaskNode) => void;
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
+  recoverableDelete?: boolean;
+  compactIndent?: boolean;
   onAddChild: (parentId: string) => void;
   onStartTimer?: (taskId: string) => void;
   onPauseTimer?: (taskId: string) => void;
   getElapsedTime?: (taskId: string) => number;
+  authoritativeTimer?: boolean;
+  timerBusy?: (taskId:string)=>boolean;
   onTaskClick?: (taskId: string) => void;
   showError?: (message: string) => void;
 }
@@ -29,10 +33,14 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
   onStatusChange,
   onEdit,
   onDelete,
+  recoverableDelete,
+  compactIndent,
   onAddChild,
   onStartTimer,
   onPauseTimer,
   getElapsedTime,
+  authoritativeTimer,
+  timerBusy,
   onTaskClick,
   showError
 }) => {
@@ -85,12 +93,15 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           onStatusChange={onStatusChange}
           onEdit={(t: Task) => onEdit(t as unknown as TaskNode)}
           onDelete={onDelete}
+          recoverableDelete={recoverableDelete}
+          compactIndent={compactIndent}
           onAddChild={onAddChild}
           hasChildren={task.children.length > 0}
           canComplete={canCompleteTask(task, allTasks)}
           onStartTimer={onStartTimer}
           onPauseTimer={onPauseTimer}
           getElapsedTime={getElapsedTime}
+          authoritativeTimer={authoritativeTimer} timerBusy={timerBusy}
           onTaskClick={onTaskClick}
           allTasks={allTasks}
           showError={showError}

@@ -10,6 +10,8 @@ const uploadController = require('../controllers/uploadController');
 // Access: Private (Authenticated users only)
 router.post('/', authenticateUser, upload.single('file'), uploadController.uploadFile);
 
+router.get('/attachments/:owner/:fileName', authenticateUser, uploadController.downloadAttachment);
+
 router.get('/test', (req, res) => {
     res.json({ message: 'Upload route is working' });
 });

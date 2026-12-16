@@ -52,12 +52,13 @@ const demoPlans: Plan[] = [
   }
 ];
 
-const PricingPage: React.FC = () => {
+const PricingPage: React.FC<{ demoOnly?: boolean }> = ({ demoOnly = false }) => {
   const { theme } = useTheme();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const creditsRef = React.useRef<HTMLDivElement>(null);
+  const [demoNotice, setDemoNotice] = React.useState(false);
 
   React.useEffect(() => {
     if (searchParams.get('type') === 'credits') {
@@ -66,12 +67,14 @@ const PricingPage: React.FC = () => {
   }, [searchParams]);
 
   const handlePlanSelect = (planId: string, interval: 'monthly' | 'yearly') => {
+    if (demoOnly) { setDemoNotice(true); return; }
     console.log(`Selected plan: ${planId}, interval: ${interval}`);
     // Here you would integrate with a payment provider like Stripe
     alert(`You selected the ${planId} plan (${interval}). Integration coming soon!`);
   };
 
   const handleCreditSelect = (amount: number | 'custom', useCrypto: boolean) => {
+    if (demoOnly) { setDemoNotice(true); return; }
     console.log(`Selected credit amount: ${amount}, crypto: ${useCrypto}`);
     alert(`You selected ${amount === 'custom' ? 'Custom Amount' : '$' + amount} in credits. Integration coming soon!`);
   };
@@ -80,13 +83,16 @@ const PricingPage: React.FC = () => {
     <div className={`min-h-screen ${theme === 'dark' ? 'bg-black text-white' : 'bg-gray-50 text-gray-900'}`}>
       <div className="p-4 sm:p-6 lg:p-8">
         <button
-          onClick={() => navigate(-1)}
+          onClick={() => demoOnly ? window.location.assign('/') : navigate(-1)}
           className={`flex items-center gap-2 mb-4 px-4 py-2 rounded-lg transition-colors ${theme === 'dark' ? 'hover:bg-gray-800' : 'hover:bg-gray-200'}`}
         >
           <ArrowLeft size={20} />
           Back
         </button>
 
+        {demoOnly && <p role={demoNotice ? 'status' : undefined} className="mx-auto mb-6 max-w-3xl rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-100">
+          {t('pricing.demo_only', 'Vista de demostración. No se realizan compras ni se aplican cambios de plan.')}
+        </p>}
         <Pricing
           plans={demoPlans}
           title={t('pricing.upgrade_productivity', 'Upgrade your productivity')}
@@ -100,7 +106,7 @@ const PricingPage: React.FC = () => {
         </div>
 
         {/* FAQ Section */}
-        <div className="max-w-3xl mx-auto mt-20 mb-16">
+        {!demoOnly && <div className="max-w-3xl mx-auto mt-20 mb-16">
           <h2 className="text-3xl font-bold text-center mb-8">Frequently Asked Questions</h2>
           <div className="space-y-6">
             <div className="p-6 rounded-3xl bg-card text-card-foreground border shadow-sm">
@@ -116,12 +122,12 @@ const PricingPage: React.FC = () => {
               <p className="text-muted-foreground">We'll keep your data safe for 30 days after cancellation. You can reactivate your account anytime within that period.</p>
             </div>
           </div>
-        </div>
+        </div>}
 
         {/* Footer / Billing Info */}
         <div className={`mt-16 py-8 border-t text-center ${theme === 'dark' ? 'border-gray-800 text-gray-500' : 'border-gray-200 text-gray-500'}`}>
           <p>© 2026 Kolium. All rights reserved.</p>
-          <p className="mt-2 text-sm">Secure payments processed by Stripe.</p>
+          <p className="mt-2 text-sm">{demoOnly ? t('pricing.demo_footer', 'Sin pagos habilitados.') : 'Secure payments processed by Stripe.'}</p>
         </div>
       </div>
     </div>

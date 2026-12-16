@@ -13,13 +13,16 @@ import { TaskDescription } from './TaskDescription';
 interface TaskBoardProps {
   tasks: Task[];
   allTasks: Task[];
-  onStatusChange: (id: string, status: TaskStatus) => void;
-  onEdit: (task: Task) => void;
-  onDelete: (id: string) => void;
-  onCreateTask: () => void;
+  onStatusChange?: (id: string, status: TaskStatus) => void;
+  onEdit?: (task: Task) => void;
+  onDelete?: (id: string) => void;
+  recoverableDelete?: boolean;
+  onCreateTask?: () => void;
   onStartTimer?: (taskId: string) => void;
   onPauseTimer?: (taskId: string) => void;
   getElapsedTime?: (taskId: string) => number;
+  authoritativeTimer?: boolean;
+  timerBusy?: (taskId:string)=>boolean;
   onTaskClick?: (taskId: string) => void;
   showError?: (message: string) => void;
 }
@@ -32,10 +35,13 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
   onStatusChange,
   onEdit,
   onDelete,
+  recoverableDelete,
   onCreateTask,
   onStartTimer,
   onPauseTimer,
   getElapsedTime,
+  authoritativeTimer,
+  timerBusy,
   onTaskClick,
   showError
 }) => {
@@ -65,10 +71,11 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
 
   const handleDrop = (e: React.DragEvent, targetStatus: TaskStatus) => {
     e.preventDefault();
+    if (!onStatusChange) return;
     const taskId = e.dataTransfer.getData('text/plain');
     if (taskId) {
       const task = tasks.find(t => t.id === taskId);
-      if (targetStatus === 'Done' && task && !canCompleteTask(task, tasks)) {
+      if (targetStatus === 'Done' && task && !canCompleteTask(task, allTasks)) {
         // Show error modal after a brief delay to allow the drag animation to complete
         setTimeout(() => {
           if (showError) {
@@ -88,7 +95,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
 
   const handleConfirmDelete = () => {
     if (taskToDelete) {
-      onDelete(taskToDelete.id);
+      onDelete?.(taskToDelete.id);
       setTaskToDelete(null);
     }
   };
@@ -135,19 +142,19 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
               {/* Column Content */}
               <div
                 className={`flex-1 ${theme === 'dark' ? 'bg-gray-800' : 'bg-gray-50'} rounded-lg border-2 border-dashed ${theme === 'dark' ? 'border-gray-700' : 'border-gray-200'} p-4 min-h-[400px] transition-colors duration-200 ${theme === 'dark' ? 'hover:border-gray-600' : 'hover:border-gray-300'}`}
-                onDragOver={handleDragOver}
+                onDragOver={onStatusChange ? handleDragOver : undefined}
                 onDrop={(e) => handleDrop(e, column.status)}
               >
                 <div className="space-y-3">
                   {columnTasks.map(task => (
                     <SpotlightCard
                       key={task.id}
-                      draggable
+                      draggable={Boolean(onStatusChange)}
                       data-testid="board-task-item"
                       data-task-title={task.title}
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onClick={() => onTaskClick?.(task.id)}
-                      className={`group mb-2 p-4 ${theme === 'dark' ? 'bg-gray-700 hover:bg-gray-600' : 'bg-white hover:bg-gray-50'} shadow-sm border ${theme === 'dark' ? 'border-gray-600' : 'border-gray-200'} cursor-move`}
+                      className={`group mb-2 p-4 ${theme === 'dark' ? 'bg-gray-700 hover:bg-gray-600' : 'bg-white hover:bg-gray-50'} shadow-sm border ${theme === 'dark' ? 'border-gray-600' : 'border-gray-200'} ${onStatusChange ? 'cursor-move' : ''}`}
                       spotlightColor={theme === 'dark' ? '255, 255, 255' : '99, 102, 241'} // Indigo-500 equivalent for light mode, white for dark
                     >
                       <div className="flex items-start justify-between">
@@ -215,6 +222,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
                                   taskId={task.id}
                                   isActive={task.timeTracking.isActive}
                                   elapsedTime={getElapsedTime(task.id)}
+                                  authoritative={authoritativeTimer} busy={timerBusy?.(task.id)}
                                   onStart={onStartTimer}
                                   onPause={onPauseTimer}
                                   compact={true}
@@ -225,8 +233,8 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
-                          <button
+                        {(onEdit || onDelete) && <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
+                          {onEdit && <button
                             onClick={(e) => {
                               e.stopPropagation();
                               onEdit(task);
@@ -236,8 +244,8 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
                             data-testid="edit-task-button"
                           >
                             <Edit2 size={14} />
-                          </button>
-                          <button
+                          </button>}
+                          {onDelete && <button
                             onClick={(e) => {
                               e.stopPropagation();
                               handleDeleteClick(task);
@@ -247,14 +255,14 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
                             data-testid="delete-task-button"
                           >
                             <Trash2 size={14} />
-                          </button>
-                        </div>
+                          </button>}
+                        </div>}
                       </div>
                     </SpotlightCard>
                   ))}
 
                   {/* Add Task Button */}
-                  {column.status === 'Open' && (
+                  {column.status === 'Open' && onCreateTask && (
                     <button
                       onClick={onCreateTask}
                       className={`w-full p-4 border-2 border-dashed ${theme === 'dark' ? 'border-gray-600 text-gray-300 hover:text-gray-100 hover:border-gray-500' : 'border-gray-300 text-gray-500 hover:text-gray-700 hover:border-gray-400'} rounded-lg transition-colors duration-200 flex items-center justify-center gap-2`}
@@ -275,6 +283,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
         onClose={handleCancelDelete}
         onConfirm={handleConfirmDelete}
         taskTitle={taskToDelete?.title}
+        recoverable={recoverableDelete}
       />
     </div>
   );

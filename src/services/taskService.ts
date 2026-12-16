@@ -336,6 +336,21 @@ class TaskService {
     return response;
   }
 
+  async downloadPrivateAttachment(path: string): Promise<Blob> {
+    if (!/^\/api\/upload\/attachments\/[0-9a-f-]{36}\/[0-9]+_[A-Za-z0-9._-]{1,230}$/i.test(path)) {
+      throw new Error('Invalid attachment reference');
+    }
+    const token = await this.getAuthToken();
+    if (!token) throw new Error('Sign in to open this attachment.');
+    const response = await fetch(this.baseUrl + path, {
+      headers: { Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+      redirect: 'error'
+    });
+    if (!response.ok) throw new Error('Unable to open this attachment.');
+    return response.blob();
+  }
+
   /**
    * Upload a file
    */

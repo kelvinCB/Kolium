@@ -10,6 +10,7 @@ interface ImageCropModalProps {
     onCancel: () => void;
     isUploading?: boolean;
     error?: string | null;
+    maxOutputEdge?: number;
 }
 
 const ImageCropModal: React.FC<ImageCropModalProps> = ({
@@ -17,7 +18,8 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
     onCropComplete,
     onCancel,
     isUploading = false,
-    error = null
+    error = null,
+    maxOutputEdge
 }) => {
     const { theme } = useTheme();
     const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
@@ -57,8 +59,9 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
             throw new Error('No 2d context');
         }
 
-        canvas.width = pixelCrop.width;
-        canvas.height = pixelCrop.height;
+        const factor = maxOutputEdge ? Math.min(1, maxOutputEdge / Math.max(pixelCrop.width, pixelCrop.height)) : 1;
+        canvas.width = Math.max(1, Math.round(pixelCrop.width * factor));
+        canvas.height = Math.max(1, Math.round(pixelCrop.height * factor));
 
         ctx.drawImage(
             image,
@@ -68,8 +71,8 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
             pixelCrop.height,
             0,
             0,
-            pixelCrop.width,
-            pixelCrop.height
+            canvas.width,
+            canvas.height
         );
 
         return new Promise((resolve, reject) => {
@@ -79,7 +82,7 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
                     return;
                 }
                 resolve(blob);
-            }, 'image/jpeg');
+            }, 'image/jpeg', maxOutputEdge ? 0.9 : undefined);
         });
     };
 
@@ -116,7 +119,7 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
                 {/* Manual Content with Higher Z-Index */}
                 <DialogPrimitive.Content
                     className={`
-                        fixed left-[50%] top-[50%] z-[101] grid w-full max-w-md translate-x-[-50%] translate-y-[-50%]
+                        fixed left-[50%] top-[50%] z-[101] grid w-[calc(100vw-1.5rem)] max-w-md translate-x-[-50%] translate-y-[-50%]
                         gap-0 border rounded-2xl shadow-2xl p-0 overflow-hidden duration-200
                         data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0
                         data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95
@@ -132,6 +135,7 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
                             Ajustar foto de perfil
                         </h3>
                         <button
+                            aria-label="Cerrar recorte"
                             onClick={onCancel}
                             disabled={isUploading}
                             className={`p-1 rounded-full transition-colors ${theme === 'dark' ? 'hover:bg-gray-700 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}`}
@@ -141,7 +145,7 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
                     </div>
 
                     {/* Cropper Area */}
-                    <div className="relative h-80 bg-gray-900">
+                    <div className="relative h-[min(45dvh,20rem)] bg-gray-900">
                         <Cropper
                             image={image}
                             crop={crop}
@@ -165,7 +169,7 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
                                 min={1}
                                 max={3}
                                 step={0.1}
-                                aria-labelledby="Zoom"
+                                aria-label="Zoom"
                                 onChange={(e) => onZoomChange(Number(e.target.value))}
                                 className={`flex-1 h-1.5 rounded-lg appearance-none cursor-pointer bg-gray-200 dark:bg-gray-700 accent-indigo-500`}
                             />

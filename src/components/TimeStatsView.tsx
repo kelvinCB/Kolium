@@ -5,6 +5,7 @@ import { BarChart } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 
 interface TimeStatsViewProps {
+  showLoadErrors?: boolean;
   // Accepts either a synchronous or asynchronous provider
   getTimeStatistics: (
     period: 'day' | 'week' | 'month' | 'year' | 'custom',
@@ -13,52 +14,46 @@ interface TimeStatsViewProps {
   ) => TaskTimeStats[] | Promise<TaskTimeStats[]>;
 }
 
-export const TimeStatsView: React.FC<TimeStatsViewProps> = ({ getTimeStatistics }) => {
+export const TimeStatsView: React.FC<TimeStatsViewProps> = ({ getTimeStatistics, showLoadErrors = false }) => {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'year'>('month');
   const [stats, setStats] = useState<TaskTimeStats[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [isLoading, setLoading] = useState(false);
   const [customStart, setCustomStart] = useState<string>('');
   const [customEnd, setCustomEnd] = useState<string>('');
   const [isCustom, setIsCustom] = useState(false);
 
   useEffect(() => {
+    let current = true;
+    setStats([]);
+    setLoadError('');
+    setLoading(true);
     const load = async () => {
-      if (isCustom && customStart && customEnd) {
-        // Parse date components to avoid timezone issues
-        const startParts = customStart.split('-').map(Number);
-        const endParts = customEnd.split('-').map(Number);
-
-        // Month is 0-indexed in JavaScript Date constructor
-        const startDate = new Date(startParts[0], startParts[1] - 1, startParts[2], 0, 0, 0, 0);
-        const endDate = new Date(endParts[0], endParts[1] - 1, endParts[2], 23, 59, 59, 999);
-
-        const result = getTimeStatistics('custom', startDate, endDate);
+      if (isCustom && (!customStart || !customEnd)) { setLoading(false); return; }
+      try {
+        const readLocalDate = (value: string, end: boolean) => {
+          const [y, m, d] = value.split('-').map(Number);
+          return new Date(y, m - 1, d, end ? 23 : 0, end ? 59 : 0, end ? 59 : 0, end ? 999 : 0);
+        };
+        const result = isCustom
+          ? getTimeStatistics('custom', readLocalDate(customStart, false), readLocalDate(customEnd, true))
+          : getTimeStatistics(period);
         if (Array.isArray(result)) {
-          setStats(result);
+          if (current) setStats(result);
         } else {
-          try {
-            const asyncRes = await result;
-            setStats(asyncRes);
-          } catch {
-            setStats([]);
-          }
+          const response = await result;
+          if (current) setStats(response);
         }
-      } else {
-        const result = getTimeStatistics(period);
-        if (Array.isArray(result)) {
-          setStats(result);
-        } else {
-          try {
-            const asyncRes = await result;
-            setStats(asyncRes);
-          } catch {
-            setStats([]);
-          }
-        }
+      } catch (error) {
+        if (current) setLoadError(error instanceof Error ? error.message : 'No se pudieron cargar las estadísticas.');
+      } finally {
+        if (current) setLoading(false);
       }
     };
     void load();
+    return () => { current = false; };
   }, [period, customStart, customEnd, isCustom, getTimeStatistics]);
 
   // Format time from milliseconds to readable format
@@ -214,7 +209,9 @@ export const TimeStatsView: React.FC<TimeStatsViewProps> = ({ getTimeStatistics 
           </div>
         )}
 
-        <div className="mb-6">
+        {showLoadErrors && isLoading && <p role="status">Cargando estadísticas…</p>}
+        {showLoadErrors && loadError && <p className="mb-6" role="alert">{loadError}</p>}
+        {!(showLoadErrors && (loadError || isLoading)) && <div className="mb-6">
           {/* Desktop - Side by side */}
           <div className="hidden md:flex items-center justify-between">
             <h3 className={`text-lg font-medium ${theme === 'dark' ? 'text-gray-100' : 'text-gray-800'}`}>{t('stats_view.total_time')}</h3>
@@ -226,9 +223,9 @@ export const TimeStatsView: React.FC<TimeStatsViewProps> = ({ getTimeStatistics 
             <h3 className={`text-lg font-medium mb-2 ${theme === 'dark' ? 'text-gray-100' : 'text-gray-800'}`}>{t('stats_view.total_time')}</h3>
             <span className={`text-2xl font-bold ${theme === 'dark' ? 'text-gray-100' : 'text-gray-800'}`}>{formatTime(stats.reduce((acc, curr) => acc + curr.timeSpent, 0))}</span>
           </div>
-        </div>
+        </div>}
 
-        {stats.length > 0 ? (
+        {showLoadErrors && (loadError || isLoading) ? null : stats.length > 0 ? (
           <div>
             <h3 className={`text-lg font-medium mb-4 ${theme === 'dark' ? 'text-gray-100' : 'text-gray-800'}`}>{t('stats_view.time_by_task')}</h3>
             <div className="space-y-3 md:space-y-4">

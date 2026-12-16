@@ -1,0 +1,76 @@
+{
+  "env": {
+    "production": {}
+  },
+  "deploy": {
+    "install": "npm ci --ignore-scripts && npm --prefix backend ci --ignore-scripts",
+    "build": "KOLIUM_AMPLIFY_TRASH_ACTIONS=1 KOLIUM_AMPLIFY_GUARDED_FILES=1 KOLIUM_AMPLIFY_AI=1 KOLIUM_AMPLIFY_PROFILE_EDITOR=1 KOLIUM_AMPLIFY_PRIVATE_PRODUCTION=1 KOLIUM_AMPLIFY_MULTI_ATTACHMENTS=1 KOLIUM_AMPLIFY_UI_PARITY=1 KOLIUM_AMPLIFY_PREVIEW=1 npm exec -- adapter-nodejs build --entrypoint backend/src/amplify-production-files-entry.js --route /api --static-dir dist",
+    "output_directory": ".amplify"
+  },
+  "backend": {
+    "auth": {
+      "appName": "Kolium",
+      "emailAndPassword": {
+        "enabled": true,
+        "minPasswordLength": 12,
+        "disableSignUp": true
+      },
+      "account": {
+        "accountLinking": {
+          "enabled": false
+        }
+      }
+    }
+  },
+  "spa_fallback": "/index.html",
+  "routes": {
+    "/login": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/login/": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/register": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/register/": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/forgot-password": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/forgot-password/": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/reset-password": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/reset-password/": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/auth/callback": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/auth/callback/": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/pricing": {
+      "status": 200,
+      "to": "/index.html"
+    },
+    "/pricing/": {
+      "status": 200,
+      "to": "/index.html"
+    }
+  }
+}

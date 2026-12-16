@@ -25,7 +25,7 @@ export const TruncatedTaskTitle: React.FC<TruncatedTaskTitleProps> = ({
   const { theme } = useTheme();
   const title = task.title ?? '';
   const safeMaxLength = Math.max(1, maxLength);
-  const isLong = title.length > safeMaxLength;
+  const isLong = Boolean(onEdit) && title.length > safeMaxLength;
   
   const titleContent = isLong ? Array.from(title).slice(0, safeMaxLength).join('') : title;
   const safeAriaLabel = `Edit task: ${Array.from(title).slice(0, 100).join('')}${title.length > 100 ? '...' : ''}`;

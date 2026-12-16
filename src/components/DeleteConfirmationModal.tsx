@@ -8,13 +8,15 @@ interface DeleteConfirmationModalProps {
   onClose: () => void;
   onConfirm: () => void;
   taskTitle?: string;
+  recoverable?: boolean;
 }
 
 export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
   isOpen,
   onClose,
   onConfirm,
-  taskTitle
+  taskTitle,
+  recoverable = false
 }) => {
   const { t } = useTranslation();
   const { theme } = useTheme();
@@ -52,7 +54,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
               id="delete-modal-title"
               className="text-xl font-semibold"
             >
-              {t('delete_confirmation.title')}
+              {recoverable ? '¿Mover a la papelera?' : t('delete_confirmation.title')}
             </h2>
           </div>
           <button
@@ -71,7 +73,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
         {/* Content */}
         <div className="px-6 pb-6">
           <p className={`text-sm ${theme === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>
-            {t('delete_confirmation.message')}
+            {recoverable ? 'La tarea y sus subtareas se ocultarán. Puedes recuperarlas desde la papelera.' : t('delete_confirmation.message')}
           </p>
           {taskTitle && (
             <div className={`mt-3 p-3 rounded-lg ${
@@ -105,7 +107,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors duration-200"
             data-testid="confirm-delete-button"
           >
-            {t('delete_confirmation.confirm')}
+            {recoverable ? 'Mover a la papelera' : t('delete_confirmation.confirm')}
           </button>
         </div>
       </div>
