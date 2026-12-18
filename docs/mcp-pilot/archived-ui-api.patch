@@ -1,0 +1,628 @@
+diff --git a/src/amplify-preview/Preview.tsx b/src/amplify-preview/Preview.tsx
+index 16bf8fb..f8e7fdd 100644
+--- a/src/amplify-preview/Preview.tsx
++++ b/src/amplify-preview/Preview.tsx
+@@ -272,7 +272,7 @@ export function Preview({ api, board, socialProviders = [], productionLogin, acc
+                     <DashboardTaskActions disabled={loading} close={closeCreate}/>
+                 </form>}
+             </DashboardDialog>}
+-            {panel==='profile' && <DashboardDialog title={t('account.my_profile')} profileForm close={()=>setPanel(null)}><ProfileEditor api={api.profile} state={dashboardProfile} email={user.email} close={()=>setPanel(null)} connections={connections} /></DashboardDialog>}
++            {panel==='profile' && <DashboardDialog title={t('account.my_profile')} profileForm close={()=>setPanel(null)}><ProfileEditor api={api.profile} state={dashboardProfile} email={user.email} close={()=>setPanel(null)} connections={connections} agents={api.agentTokens?{api:api.agentTokens,owner:user.id}:undefined} /></DashboardDialog>}
+             {panel==='export' && api.exportBoardCsv && <TaskCsvExportDialog close={()=>setPanel(null)}
+                 submit={async mode=>{
+                     const csv = await api.exportBoardCsv!(user.id,mode==='complete'?'complete':exportIds);
+diff --git a/src/amplify-preview/ProfileEditor.tsx b/src/amplify-preview/ProfileEditor.tsx
+index 8079052..c64c080 100644
+--- a/src/amplify-preview/ProfileEditor.tsx
++++ b/src/amplify-preview/ProfileEditor.tsx
+@@ -6,12 +6,14 @@ import { DashboardAvatar } from './DashboardAvatar';
+ import type { createPreviewProfile, ProfileFields } from './profile';
+ import type { useDashboardProfile } from './useDashboardProfile';
+ import { ConnectedAccounts, type ConnectedAccountsProps } from './ConnectedAccounts';
++import { AgentTokensPanel } from './AgentTokensPanel';
++import type { createAgentTokenApi } from './agentTokenApi';
+ 
+ const empty:ProfileFields={username:'',display_name:null,about:null,linkedin:null};
+ const field='block w-full rounded-lg border border-gray-200 bg-white p-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-gray-900 dark:disabled:text-gray-400';
+ const supported=new Set(['image/png','image/jpeg']);
+-export function ProfileEditor({api,connections,email,state,close}:{
+-    api:ReturnType<typeof createPreviewProfile>;connections?:ConnectedAccountsProps;email?:string;
++export function ProfileEditor({api,connections,agents,email,state,close}:{
++    api:ReturnType<typeof createPreviewProfile>;connections?:ConnectedAccountsProps;agents?:{owner:string;api:ReturnType<typeof createAgentTokenApi>};email?:string;
+     state:ReturnType<typeof useDashboardProfile>;close:()=>void;
+ }) {
+     const {t}=useTranslation();
+@@ -49,11 +51,11 @@ export function ProfileEditor({api,connections,email,state,close}:{
+     }
+     const name=profile?.display_name?.trim()||profile?.username||email?.split('@')[0];
+     return <section aria-label={t('account.my_profile')} className="space-y-0">
+-        {connections && <div className="flex gap-2 border-b border-gray-200 px-6 pt-4 dark:border-gray-700" aria-label={t('account.settings')}>
++        {(connections||agents) && <div className="flex gap-2 border-b border-gray-200 px-6 pt-4 dark:border-gray-700" aria-label={t('account.settings')}>
+             <button type="button" aria-pressed={tab==='profile'} onClick={()=>setTab('profile')} className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab==='profile'?'border-indigo-500 text-indigo-700 dark:text-indigo-300':'border-transparent'}`}>{t('account.my_profile')}</button>
+             <button type="button" aria-pressed={tab==='connections'} onClick={()=>setTab('connections')} className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab==='connections'?'border-indigo-500 text-indigo-700 dark:text-indigo-300':'border-transparent'}`}>{t('account.settings')}</button>
+         </div>}
+-        {tab==='connections' && connections ? <div className="p-6"><ConnectedAccounts {...connections}/></div> : <>
++        {tab==='connections' && (connections||agents) ? <div className="p-6">{connections&&<ConnectedAccounts {...connections}/>} {agents&&<AgentTokensPanel key={agents.owner} {...agents}/>}</div> : <>
+             <div className="h-36 bg-[linear-gradient(135deg,#6366f1_0%,#8b5cf6_100%)] dark:bg-[linear-gradient(135deg,#4f46e5_0%,#7c3aed_100%)]" />
+             <div className="-mt-14 flex justify-center">
+                 <button type="button" disabled={!ready||!profile||busy} onClick={()=>input.current?.click()}
+diff --git a/src/amplify-preview/client.ts b/src/amplify-preview/client.ts
+index 911d276..f807d9f 100644
+--- a/src/amplify-preview/client.ts
++++ b/src/amplify-preview/client.ts
+@@ -1,3 +1,4 @@
++import { createAgentTokenApi } from './agentTokenApi';
+ import { createClient } from '@aws-amplifygen3/backend-client-js';
+ import { existingAccountGuidance, isKoliumSocialProvider, koliumSocialAuthorizationUrl, type KoliumSocialProvider } from './socialSignIn';
+ import { guardedFileDownload } from './guardedFileDownload';
+@@ -71,8 +72,15 @@ export function createPreviewApi(url: string, key: string) {
+         return {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(value)};
+     }
+ 
++    const agentTokens = import.meta.env.KOLIUM_AMPLIFY_AGENT_TOKENS === true && !import.meta.env.KOLIUM_AMPLIFY_PRIVATE_PRODUCTION
++        ? createAgentTokenApi(async () => {
++            const { data, error } = await backend.auth.getSession();
++            const session = data.session;
++            return !error && session?.user.id && session.access_token ? {owner:session.user.id,accessToken:session.access_token} : null;
++        }) : undefined;
+     return {
+         recovery,
++        agentTokens,
+         async listTrash(): Promise<Array<{id:string;title:string}>> {
+             const {data,error}=await backend.rpc('kolium_fixture_trash_entries',{});
+             if(error)throw new Error('No se pudo cargar la papelera.');
+diff --git a/vite.config.ts b/vite.config.ts
+index eb54608..189b0d7 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -9,6 +9,7 @@ export default defineConfig({
+   define: {
+     'import.meta.env.KOLIUM_AMPLIFY_DRAFT_AI': JSON.stringify(process.env.KOLIUM_AMPLIFY_DRAFT_AI === '1'),
+     'import.meta.env.KOLIUM_AMPLIFY_CSV_IMPORT': JSON.stringify(process.env.KOLIUM_AMPLIFY_CSV_IMPORT === '1'),
++    'import.meta.env.KOLIUM_AMPLIFY_AGENT_TOKENS': JSON.stringify(process.env.KOLIUM_AMPLIFY_AGENT_TOKENS === '1'),
+     'import.meta.env.KOLIUM_AMPLIFY_ACCOUNT_LINKING': JSON.stringify(process.env.KOLIUM_AMPLIFY_ACCOUNT_LINKING === '1'),
+     'import.meta.env.KOLIUM_AMPLIFY_GOOGLE_LOGIN': JSON.stringify(process.env.KOLIUM_AMPLIFY_GOOGLE_LOGIN === '1'),
+     'import.meta.env.KOLIUM_AMPLIFY_GITHUB_LOGIN': JSON.stringify(process.env.KOLIUM_AMPLIFY_GITHUB_LOGIN === '1'),
+diff --git a/backend/pilot-schema/agent-token-verification.sql b/backend/pilot-schema/agent-token-verification.sql
+new file mode 100644
+index 0000000..32d97dc
+--- /dev/null
++++ b/backend/pilot-schema/agent-token-verification.sql
+@@ -0,0 +1,18 @@
++-- Private Preview provisioning. The owner is the isolated schema provisioner;
++-- browser and machine identities must not own this function or its table.
++CREATE ROLE kolium_pilot_agent NOLOGIN NOINHERIT NOBYPASSRLS;
++GRANT USAGE ON SCHEMA kolium_agent_pilot TO kolium_pilot_agent;
++GRANT SELECT ON kolium_agent_pilot.database_identity TO kolium_pilot_agent;
++CREATE FUNCTION kolium_agent_pilot.verify_token(p_fingerprint text, p_resource text)
++RETURNS TABLE(id uuid, owner text, scopes text[], "expiresAt" timestamptz)
++LANGUAGE sql VOLATILE SECURITY DEFINER
++SET search_path = pg_catalog
++AS $$
++    SELECT t.id, t.owner, t.scopes, t.expires_at
++    FROM kolium_agent_pilot.tokens AS t
++    WHERE t.fingerprint = p_fingerprint AND t.resource = p_resource
++      AND t.revoked_at IS NULL AND t.expires_at > statement_timestamp()
++    FOR SHARE OF t
++$$;
++REVOKE ALL ON FUNCTION kolium_agent_pilot.verify_token(text,text) FROM PUBLIC;
++GRANT EXECUTE ON FUNCTION kolium_agent_pilot.verify_token(text,text) TO kolium_pilot_agent;
+diff --git a/backend/pilot-schema/agent-tokens.sql b/backend/pilot-schema/agent-tokens.sql
+new file mode 100644
+index 0000000..14a906e
+--- /dev/null
++++ b/backend/pilot-schema/agent-tokens.sql
+@@ -0,0 +1,18 @@
++-- Private-pilot provisioning input. Not an automatic Amplify migration.
++CREATE SCHEMA IF NOT EXISTS kolium_agent_pilot;
++REVOKE ALL ON SCHEMA kolium_agent_pilot FROM PUBLIC;
++CREATE TABLE kolium_agent_pilot.tokens (
++    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++    owner text NOT NULL CHECK (char_length(owner) BETWEEN 1 AND 128),
++    resource text NOT NULL CHECK (char_length(resource) BETWEEN 1 AND 512),
++    label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 80),
++    fingerprint text NOT NULL UNIQUE CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
++    scopes text[] NOT NULL CHECK (cardinality(scopes) BETWEEN 1 AND 3 AND
++        scopes <@ ARRAY['tasks:read','tasks:create','tasks:update']::text[] AND
++        array_position(scopes,NULL) IS NULL),
++    created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
++    expires_at timestamptz NOT NULL CHECK (expires_at > created_at),
++    revoked_at timestamptz
++);
++REVOKE ALL ON TABLE kolium_agent_pilot.tokens FROM PUBLIC;
++CREATE INDEX tokens_by_owner ON kolium_agent_pilot.tokens (owner, resource, created_at DESC, id);
+diff --git a/backend/pilot-schema/database-identity.sql b/backend/pilot-schema/database-identity.sql
+new file mode 100644
+index 0000000..51e6ed6
+--- /dev/null
++++ b/backend/pilot-schema/database-identity.sql
+@@ -0,0 +1,9 @@
++-- Private Preview only. Provision an independently generated marker before
++-- allowing runtime connections. Never copy this table to any other database.
++CREATE TABLE kolium_agent_pilot.database_identity (
++    singleton boolean PRIMARY KEY CHECK (singleton),
++    id uuid NOT NULL UNIQUE,
++    environment text NOT NULL CHECK (environment = 'private-pilot')
++);
++REVOKE ALL ON TABLE kolium_agent_pilot.database_identity FROM PUBLIC;
++-- The provisioner seeds the one identity row; runtime roles gain SELECT only.
+diff --git a/backend/pilot-schema/session-owner.sql b/backend/pilot-schema/session-owner.sql
+new file mode 100644
+index 0000000..645f795
+--- /dev/null
++++ b/backend/pilot-schema/session-owner.sql
+@@ -0,0 +1,10 @@
++-- Apply only to the approved private Preview database as part of provisioning.
++-- The managed data API verifies its own session and supplies auth.uid().
++-- A new account can use Mi cuenta before it has created a profile.
++CREATE FUNCTION public.kolium_pilot_session_owner()
++RETURNS text
++LANGUAGE sql STABLE SECURITY INVOKER
++SET search_path = pg_catalog
++AS $$ SELECT auth.uid()::text $$;
++REVOKE ALL ON FUNCTION public.kolium_pilot_session_owner() FROM PUBLIC;
++GRANT EXECUTE ON FUNCTION public.kolium_pilot_session_owner() TO authenticated;
+diff --git a/backend/pilot-schema/settings-role.sql b/backend/pilot-schema/settings-role.sql
+new file mode 100644
+index 0000000..deeedc7
+--- /dev/null
++++ b/backend/pilot-schema/settings-role.sql
+@@ -0,0 +1,9 @@
++-- Preview provisioning only. No login, credentials, or membership is created
++-- for a hosting identity here. Select the runtime principal separately.
++CREATE ROLE kolium_pilot_settings NOLOGIN NOINHERIT NOBYPASSRLS;
++GRANT USAGE ON SCHEMA kolium_agent_pilot TO kolium_pilot_settings;
++GRANT SELECT ON kolium_agent_pilot.database_identity TO kolium_pilot_settings;
++GRANT SELECT (id,owner,resource,label,scopes,created_at,expires_at,revoked_at),
++      INSERT (owner,resource,label,fingerprint,scopes,expires_at),
++      UPDATE (revoked_at)
++      ON kolium_agent_pilot.tokens TO kolium_pilot_settings;
+diff --git a/backend/src/amplify-agent-pilot-app.js b/backend/src/amplify-agent-pilot-app.js
+new file mode 100644
+index 0000000..82e2b15
+--- /dev/null
++++ b/backend/src/amplify-agent-pilot-app.js
+@@ -0,0 +1,56 @@
++// Dedicated app factory for the gated browser deployment, never the machine listener.
++const express = require('express');
++const {createAmplifyAgentTokens,createAmplifyPilotSessionVerifier} = require('./routes/amplifyAgentTokens');
++const {createAmplifyAgentTokenStore} = require('./utils/amplifyAgentTokenStore');
++const {observePilotDatabase} = require('./utils/amplifyPilotDatabaseIdentity');
++
++const components = ['branchId','backendOrigin','databaseId','issuerOrigin','browserOrigin','machineResource'];
++const production = name => /(?:^|[:._/-])(?:prod|production)(?:$|[:._/-])/i.test(name);
++function httpsAddress(value, path = '') {
++    try {
++        const u = new URL(value);
++        if (u.protocol !== 'https:' || u.origin+path !== value ||
++            u.hostname === 'kolium.com' || u.hostname.endsWith('.kolium.com')) return false;
++        return true;
++    } catch {return false;}
++}
++function validPilot(p) {
++    return p?.environment === 'private-pilot' && p.browserAccess === 'restricted' &&
++        [p.branchId,p.databaseId].every(s => typeof s === 'string' &&
++            /^[A-Za-z0-9][A-Za-z0-9:._/-]{2,255}(?![\s\S])/.test(s) && !production(s)) &&
++        [p.backendOrigin,p.issuerOrigin,p.browserOrigin].every(s => httpsAddress(s)) &&
++        httpsAddress(p.machineResource,'/mcp') && new URL(p.machineResource).origin !== p.browserOrigin;
++}
++
++async function createAmplifyAgentPilotApp({enabled,manifest,observeRuntime,db,makeBackend,publishableKey} = {}) {
++    const app = express();
++    app.disable('x-powered-by');
++    const expected = Object.freeze({...manifest});
++    let ready = false;
++    if (enabled === true && validPilot(expected) && typeof observeRuntime === 'function' &&
++        typeof makeBackend === 'function' && typeof publishableKey === 'string' && publishableKey) {
++        try {
++            // Providers must check target identity independently of the reviewed manifest.
++            const cloud = await observeRuntime();
++            const database = await observePilotDatabase(db);
++            const observed = {...cloud,databaseId:database?.databaseId};
++            if (database?.databaseRole === 'kolium_pilot_settings' &&
++                validPilot(observed) && components.every(field => observed[field] === expected[field])) {
++                const store = createAmplifyAgentTokenStore(db,expected.machineResource);
++                const verifySession = createAmplifyPilotSessionVerifier({
++                    makeBackend,url:expected.backendOrigin,key:publishableKey
++                });
++                app.use('/api/preview/agent-tokens',createAmplifyAgentTokens({
++                    pilot:Object.freeze({verified:true,origin:expected.browserOrigin,resource:expected.machineResource}),
++                    verifySession,store
++                }));
++                ready = true;
++            }
++        } catch { /* An unavailable attestation leaves every token route disabled. */ }
++    }
++    app.get('/api/health',(_req,res) => res.set('Cache-Control','no-store').status(ready?200:503)
++        .json({mode:'agent-private-pilot',ready}));
++    app.use((_req,res)=>res.set('Cache-Control','no-store').sendStatus(404));
++    return app;
++}
++module.exports = {createAmplifyAgentPilotApp};
+diff --git a/backend/src/routes/amplifyAgentTokens.js b/backend/src/routes/amplifyAgentTokens.js
+new file mode 100644
+index 0000000..3174501
+--- /dev/null
++++ b/backend/src/routes/amplifyAgentTokens.js
+@@ -0,0 +1,85 @@
++const express = require('express');
++
++const ownerPattern = /^[\w-]{1,128}(?![\s\S])/;
++const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\s\S])/;
++const scopeSet = new Set(['tasks:read', 'tasks:create', 'tasks:update']);
++const hourUnits = Object.freeze({hours: 1, days: 24, months: 720});
++
++function options(body) {
++    if (!body || typeof body !== 'object' || Array.isArray(body) ||
++        Object.keys(body).length !== 4 || !['label','scopes','amount','unit'].every(key => Object.hasOwn(body,key))) return null;
++    const { label, scopes, amount, unit } = body;
++    if (typeof label !== 'string' || !label.trim() || label.trim().length > 80 || /[\x00-\x1f\x7f]/.test(label) ||
++        !Array.isArray(scopes) || !scopes.length || scopes.length > scopeSet.size ||
++        scopes.some(scope => !scopeSet.has(scope)) || new Set(scopes).size !== scopes.length ||
++        typeof unit !== 'string' || !Object.hasOwn(hourUnits,unit) || !Number.isSafeInteger(amount) ||
++        amount < 1 || amount * hourUnits[unit] > 2160) return null;
++    return {label: label.trim(), scopes, amount, unit};
++}
++
++function safeRow(row) {
++    if (!row || typeof row.id !== 'string' || !idPattern.test(row.id) || typeof row.label !== 'string' ||
++        !Array.isArray(row.scopes) || row.scopes.some(scope => !scopeSet.has(scope))) throw new Error('invalid_row');
++    return {id:row.id,label:row.label,scopes:row.scopes,expiresAt:new Date(row.expiresAt).toISOString(),
++        revokedAt:row.revokedAt == null ? null : new Date(row.revokedAt).toISOString()};
++}
++
++// The entry point must supply the independently verified pilot configuration;
++// this router is deliberately not mounted by any production entry point.
++function createAmplifyAgentTokens({ pilot, verifySession, store }) {
++    const router = express.Router();
++    router.use((_req,res,next) => {
++        res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
++        next();
++    });
++    router.use(async (req,res,next) => {
++        if (pilot?.verified !== true || typeof pilot.origin !== 'string' || typeof pilot.resource !== 'string' ||
++            !pilot.resource || typeof verifySession !== 'function' ||
++            !['list','issue','revoke'].every(method => typeof store?.[method] === 'function')) return res.sendStatus(404);
++        if (!['GET','POST','DELETE'].includes(req.method)) return res.sendStatus(405);
++        const origin = req.get('Origin');
++        if ((origin && origin !== pilot.origin) || (req.method !== 'GET' && origin !== pilot.origin)) return res.sendStatus(403);
++        const token = req.get('X-Kolium-Session');
++        if (!token || token.length > 4096 || !/^[\w-]+\.[\w-]+\.[\w-]+(?![\s\S])/.test(token)) return res.sendStatus(401);
++        try {
++            const verifiedOwner = await verifySession(token);
++            if (typeof verifiedOwner !== 'string' || !ownerPattern.test(verifiedOwner)) return res.sendStatus(401);
++            res.locals.agentTokenContext = {verifiedOwner,resource:pilot.resource};
++            next();
++        } catch { return res.sendStatus(503); }
++    });
++    router.get('/', async (_req,res) => {
++        const rows = await store.list(res.locals.agentTokenContext);
++        res.json(rows.map(safeRow));
++    });
++    router.post('/', (req,res,next) => req.is('application/json') ? next() : res.sendStatus(415),
++        express.json({limit:'2kb',inflate:false}), async (req,res) => {
++            const input = options(req.body);
++            if (!input) return res.sendStatus(400);
++            const row = await store.issue({...res.locals.agentTokenContext,...input});
++            if (typeof row?.token !== 'string' || !row.token || row.token.length > 256) throw new Error('invalid_token');
++            return res.status(201).json({...safeRow(row),token:row.token});
++        });
++    router.delete('/:id', async (req,res) => {
++        if (!idPattern.test(req.params.id)) return res.sendStatus(404);
++        const revoked = await store.revoke({...res.locals.agentTokenContext,id:req.params.id});
++        return res.sendStatus(revoked ? 204 : 404);
++    });
++    router.use((err,_req,res,_next) => res.sendStatus(err?.type === 'entity.too.large' ? 413 :
++        err?.type === 'encoding.unsupported' ? 415 : err?.type === 'entity.parse.failed' ? 400 : 503));
++    return router;
++}
++
++function createAmplifyPilotSessionVerifier({makeBackend,url,key}) {
++    return async token => {
++        const backend = makeBackend(url,key,{webTokenProvider:() => token});
++        // The managed API verifies the web session before resolving auth.uid().
++        // A missing profile row is not a missing account.
++        const result = await backend.rpc('kolium_pilot_session_owner',{});
++        if (result.status === 401 || result.status === 403) return null;
++        if (result.error) throw new Error('session_check_unavailable');
++        return typeof result.data === 'string' ? result.data : null;
++    };
++}
++
++module.exports = {createAmplifyAgentTokens,createAmplifyPilotSessionVerifier};
+diff --git a/backend/src/utils/amplifyAgentTokenStore.js b/backend/src/utils/amplifyAgentTokenStore.js
+new file mode 100644
+index 0000000..34f3b8d
+--- /dev/null
++++ b/backend/src/utils/amplifyAgentTokenStore.js
+@@ -0,0 +1,57 @@
++const {createHash,randomBytes} = require('node:crypto');
++const units = Object.freeze({hours:1,days:24,months:720});
++const allowed = new Set(['tasks:read','tasks:create','tasks:update']);
++const tokenFormat = /^kolium_pilot_[A-Za-z0-9_-]{43}(?![\s\S])/;
++const digest = token => createHash('sha256').update(token).digest('hex');
++const metadata = 'id,label,scopes,expires_at as "expiresAt",revoked_at as "revokedAt"';
++
++function createAmplifyAgentTokenStore(db, approvedResource) {
++    if (typeof db?.query !== 'function' || typeof approvedResource !== 'string' ||
++        approvedResource.length > 512 || !/^https:\/\//.test(approvedResource)) throw new Error('invalid_pilot_store');
++    function guard({verifiedOwner,resource}) {
++        if (resource !== approvedResource || typeof verifiedOwner !== 'string' ||
++            !/^[\w-]{1,128}(?![\s\S])/.test(verifiedOwner)) throw new Error('invalid_pilot_context');
++    }
++    return Object.freeze({
++        async list(context) {
++            guard(context);
++            const {rows} = await db.query(
++                `SELECT ${metadata} FROM kolium_agent_pilot.tokens WHERE owner=$1 AND resource=$2
++                 ORDER BY (revoked_at IS NULL AND expires_at > statement_timestamp()) DESC,created_at DESC,id LIMIT 100`,
++                [context.verifiedOwner,approvedResource]);
++            return rows;
++        },
++        async issue(context) {
++            guard(context);
++            const {label,scopes,amount,unit} = context;
++            if (typeof label !== 'string' || label.length > 80 || !label.trim() ||
++                !Array.isArray(scopes) || !scopes.length || scopes.length > 3 ||
++                scopes.some(scope=>!allowed.has(scope)) || new Set(scopes).size !== scopes.length ||
++                typeof unit !== 'string' || !Object.hasOwn(units,unit) || !Number.isSafeInteger(amount) ||
++                amount < 1 || amount*units[unit] > 2160) throw new Error('invalid_token_options');
++            const token = 'kolium_pilot_'+randomBytes(32).toString('base64url');
++            const {rows} = await db.query(
++                `INSERT INTO kolium_agent_pilot.tokens(owner,resource,label,fingerprint,scopes,expires_at)
++                 VALUES ($1,$2,$3,$4,$5,statement_timestamp()+$6::integer*interval '1 hour')
++                 RETURNING ${metadata}`, [context.verifiedOwner,approvedResource,label.trim(),digest(token),scopes,amount*units[unit]]);
++            return {...rows[0],token};
++        },
++        async revoke(context) {
++            guard(context);
++            const {rows} = await db.query(
++                `UPDATE kolium_agent_pilot.tokens SET revoked_at=statement_timestamp()
++                 WHERE owner=$1 AND resource=$2 AND id=$3::uuid AND revoked_at IS NULL RETURNING id`,
++                [context.verifiedOwner,approvedResource,context.id]);
++            return rows.length === 1;
++        },
++        // Pass the transaction client when an agent action must share the
++        // revocation check and its own database operation in one transaction.
++        async verify(token, transaction = db) {
++            if (typeof token !== 'string' || !tokenFormat.test(token)) return null;
++            const {rows} = await transaction.query(
++                'SELECT id,owner,scopes,"expiresAt" FROM kolium_agent_pilot.verify_token($1,$2)', [digest(token),approvedResource]);
++            return rows[0] ?? null;
++        }
++    });
++}
++module.exports = {createAmplifyAgentTokenStore};
+diff --git a/backend/src/utils/amplifyPilotDatabaseIdentity.js b/backend/src/utils/amplifyPilotDatabaseIdentity.js
+new file mode 100644
+index 0000000..94e0033
+--- /dev/null
++++ b/backend/src/utils/amplifyPilotDatabaseIdentity.js
+@@ -0,0 +1,14 @@
++const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\s\S])/;
++
++// Run on the connection being used for the store, not an unrelated health URL.
++// The deployment manifest receives its identity from independent provisioning.
++async function observePilotDatabase(db) {
++    const {rows} = await db.query(
++        'SELECT id::text AS id,environment,current_user::text AS role FROM kolium_agent_pilot.database_identity WHERE singleton=true');
++    if (rows.length !== 1 || typeof rows[0].id !== 'string' || !uuid.test(rows[0].id) ||
++        rows[0].environment !== 'private-pilot' ||
++        !['kolium_pilot_settings','kolium_pilot_agent'].includes(rows[0].role)) return null;
++    return {databaseId:rows[0].id,databaseRole:rows[0].role};
++}
++
++module.exports={observePilotDatabase};
+diff --git a/src/amplify-preview/AgentTokensPanel.tsx b/src/amplify-preview/AgentTokensPanel.tsx
+new file mode 100644
+index 0000000..4673249
+--- /dev/null
++++ b/src/amplify-preview/AgentTokensPanel.tsx
+@@ -0,0 +1,104 @@
++import { useEffect, useRef, useState, type FormEvent } from 'react';
++import type { AgentScope, NewAgentToken, createAgentTokenApi } from './agentTokenApi';
++
++type Api=ReturnType<typeof createAgentTokenApi>;
++type Row=Awaited<ReturnType<Api['list']>>[number];
++type Unit=NewAgentToken['unit'];
++const options: [AgentScope,string][]=[['tasks:read','Consultar tareas'],['tasks:create','Crear tareas'],['tasks:update','Editar tareas']];
++const limits: Record<Unit,number>={hours:2160,days:90,months:3};
++const field='rounded border bg-transparent p-2';
++
++export function AgentTokensPanel({api,owner}:{api:Api;owner:string}) {
++    const [rows,setRows]=useState<Row[]|null>(null);
++    const [label,setLabel]=useState('');
++    const [amount,setAmount]=useState('1');
++    const [unit,setUnit]=useState<Unit>('hours');
++    const [selected,setSelected]=useState<AgentScope[]>(['tasks:read']);
++    const [reveal,setReveal]=useState<{owner:string;token:string;expiresAt:string}|null>(null);
++    const [confirm,setConfirm]=useState<string|null>(null);
++    const [notice,setNotice]=useState('');
++    const [error,setError]=useState('');
++    const [busy,setBusy]=useState(false);
++    const inFlight=useRef<AbortController|null>(null);
++    useEffect(()=>{
++        const load=new AbortController();
++        setRows(null);setError('');setReveal(null);setConfirm(null);
++        void api.list(owner,load.signal).then(value=>{
++            if(!load.signal.aborted)setRows(value);
++        }).catch(()=>{if(!load.signal.aborted)setError('No se pudieron cargar los tokens. Vuelve a abrir la sección.');});
++        return ()=>{load.abort();inFlight.current?.abort();inFlight.current=null;};
++    },[api,owner]);
++
++    function perform(fn:(signal:AbortSignal)=>Promise<void>){
++        if(inFlight.current)return;
++        const request=new AbortController();inFlight.current=request;
++        setBusy(true);setError('');setNotice('');setReveal(null);
++        void fn(request.signal).catch(()=>{
++            if(!request.signal.aborted)setError('No se pudo confirmar el cambio. Revisa la lista antes de intentarlo otra vez.');
++        }).finally(()=>{
++            if(inFlight.current===request){inFlight.current=null;setBusy(false);}
++        });
++    }
++    function create(event:FormEvent) {
++        event.preventDefault();
++        const duration=Number(amount);
++        if(!rows||!label.trim()||!selected.length||!Number.isInteger(duration)||duration<1||duration>limits[unit])return;
++        perform(async signal=>{
++            const {token,...item}=await api.create(owner,{label:label.trim(),scopes:selected,amount:duration,unit},signal);
++            if(signal.aborted)return;
++            setRows(current=>[item,...(current??[])]);
++            setReveal({owner,token,expiresAt:item.expiresAt});setLabel('');
++        });
++    }
++    function revoke(id:string) {
++        if(confirm!==id)return;
++        perform(async signal=>{
++            await api.revoke(owner,id,signal);
++            if(signal.aborted)return;
++            setConfirm(null);setNotice('Token revocado. Las tareas no se borraron.');
++            // Hide the revoked token's active action before refreshing server metadata.
++            setRows(current=>current?.map(x=>x.id===id?{...x,revokedAt:new Date().toISOString()}:x)??[]);
++            const value=await api.list(owner,signal);
++            if(!signal.aborted)setRows(value);
++        });
++    }
++    const displayDate=(date:string)=>new Date(date).toLocaleString('es-DO');
++    return <section aria-label="Agentes conectados" className="mt-4 space-y-3 border-t pt-4">
++        <h3 className="font-semibold">Agentes conectados</h3>
++        <p className="text-sm">Genera un token por agente. Elige sus permisos y cuándo vence.</p>
++        {error&&<p role="alert">{error}</p>}
++        {notice&&<p role="status">{notice}</p>}
++        {!rows&&!error&&<p role="status">Cargando tokens…</p>}
++        {rows?.length===0&&<p>Aún no has generado tokens.</p>}
++        {!!rows?.length&&<ul className="space-y-2">{rows.map(row=>{
++            const active=!row.revokedAt&&Date.parse(row.expiresAt)>Date.now();
++            return <li key={row.id} className="rounded border p-3">
++                <p className="font-medium">{row.label}</p>
++                <p className="text-sm">{options.filter(([scope])=>row.scopes.includes(scope)).map(([,name])=>name).join(', ')}</p>
++                <p className="text-sm">{row.revokedAt?'Revocado':active?'Activo':'Vencido'} · {displayDate(row.expiresAt)}</p>
++                {active&&(confirm===row.id?<div>
++                    <p>El agente perderá acceso. Las tareas no se borrarán.</p>
++                    <button type="button" disabled={busy} onClick={()=>revoke(row.id)}>Confirmar revocación</button>{' '}
++                    <button type="button" disabled={busy} onClick={()=>setConfirm(null)}>Cancelar</button>
++                </div>:<button type="button" disabled={busy} onClick={()=>setConfirm(row.id)}>Revocar</button>)}
++            </li>;
++        })}</ul>}
++        {reveal?.owner===owner&&<section className="rounded border p-3" aria-label="Token generado">
++            <p>Cópialo ahora. No volverá a mostrarse. No lo pegues en un chat.</p>
++            <p>Vence: {displayDate(reveal.expiresAt)}</p>
++            <code className="break-all">{reveal.token}</code>
++            <button type="button" className="ml-2" onClick={()=>setReveal(null)}>Ocultar token</button>
++        </section>}
++        {rows&&<form onSubmit={create} className="space-y-3">
++            <label className="block">Nombre <input className={field} value={label} maxLength={80} required disabled={busy} onChange={e=>setLabel(e.target.value)}/></label>
++            <fieldset disabled={busy}><legend>Permisos</legend>{options.map(([scope,name])=><label key={scope} className="block">
++                <input type="checkbox" checked={selected.includes(scope)} onChange={e=>setSelected(current=>e.target.checked?[...current,scope]:current.filter(i=>i!==scope))}/>{' '}{name}
++            </label>)}</fieldset>
++            <label>Duración <input className={field} type="number" value={amount} min={1} max={limits[unit]} required disabled={busy} onChange={e=>setAmount(e.target.value)}/></label>{' '}
++            <label>Unidad <select className={field} value={unit} disabled={busy} onChange={e=>setUnit(e.target.value as Unit)}>
++                <option value="hours">Horas</option><option value="days">Días</option><option value="months">Meses de 30 días</option>
++            </select></label>
++            <div><button type="submit" className={field} disabled={busy||!selected.length||!label.trim()}>Generar token</button></div>
++        </form>}
++    </section>;
++}
+diff --git a/src/amplify-preview/agentTokenApi.ts b/src/amplify-preview/agentTokenApi.ts
+new file mode 100644
+index 0000000..81363a6
+--- /dev/null
++++ b/src/amplify-preview/agentTokenApi.ts
+@@ -0,0 +1,48 @@
++// Pilot-only browser adapter, independent of agent bearer authentication.
++export type AgentScope = 'tasks:read' | 'tasks:create' | 'tasks:update';
++export type NewAgentToken = {label:string;scopes:AgentScope[];amount:number;unit:'hours'|'days'|'months'};
++type Session = {owner:string;accessToken:string};
++const base = '/api/preview/agent-tokens';
++const ids = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\s\S])/;
++const scopes = new Set(['tasks:read','tasks:create','tasks:update']);
++function summary(row:any) {
++    if(!row || !ids.test(row.id) || typeof row.label !== 'string' ||
++       !Array.isArray(row.scopes) || row.scopes.some((scope:unknown)=>!scopes.has(String(scope))) ||
++       !Number.isFinite(Date.parse(row.expiresAt))) throw new Error('No se pudo leer la información del token.');
++    return {id:String(row.id),label:row.label as string,scopes:row.scopes as AgentScope[],expiresAt:String(row.expiresAt),revokedAt:typeof row.revokedAt==='string'?row.revokedAt:null};
++}
++export function createAgentTokenApi(getSession:()=>Promise<Session|null>, send:typeof fetch=fetch) {
++    async function request(owner:string,method:'GET'|'POST'|'DELETE',id?:string,input?:NewAgentToken,signal?:AbortSignal) {
++        if(id && !ids.test(id))throw new Error('Token inválido.');
++        const session=await getSession();
++        if(!owner||signal?.aborted||!session?.accessToken||session.owner!==owner)throw new Error('La sesión cambió.');
++        const response=await send(id?base+'/'+id:base,{
++            method,cache:'no-store',redirect:'error',credentials:'same-origin',signal,
++            headers:{'X-Kolium-Session':session.accessToken,...(input?{'Content-Type':'application/json'}:{})},
++            ...(input?{body:JSON.stringify({label:input.label,scopes:input.scopes,amount:input.amount,unit:input.unit})}:{}),
++        });
++        const current=await getSession();
++        if(signal?.aborted||current?.owner!==owner)throw new Error('La sesión cambió.');
++        if(!response.ok)throw new Error('No se pudo completar la solicitud de tokens.');
++        if(method==='DELETE')return null;
++        const value=await response.json();
++        if(signal?.aborted||(await getSession())?.owner!==owner||signal?.aborted)throw new Error('La sesión cambió.');
++        return value;
++    }
++    return {
++        async list(owner:string,signal?:AbortSignal) {
++            const rows=await request(owner,'GET',undefined,undefined,signal);
++            if(!Array.isArray(rows))throw new Error('No se pudo cargar la lista de tokens.');
++            return rows.map(summary);
++        },
++        async create(owner:string,input:NewAgentToken,signal?:AbortSignal) {
++            const value=await request(owner,'POST',undefined,input,signal);
++            if(typeof value?.token!=='string'||value.token.length>256||!value.token)throw new Error('No se pudo generar el token.');
++            return {...summary(value),token:value.token as string};
++        },
++        async revoke(owner:string,id:string,signal?:AbortSignal) {
++            if(!ids.test(id))throw new Error('Token inválido.');
++            await request(owner,'DELETE',id,undefined,signal);
++        },
++    };
++}
+diff --git a/src/test/components/AmplifyAgentTokensPanel.test.tsx b/src/test/components/AmplifyAgentTokensPanel.test.tsx
+new file mode 100644
+index 0000000..55323a4
+--- /dev/null
++++ b/src/test/components/AmplifyAgentTokensPanel.test.tsx
+@@ -0,0 +1,43 @@
++import {fireEvent,render,screen,waitFor} from '@testing-library/react';
++import {describe,expect,it,vi} from 'vitest';
++import {AgentTokensPanel} from '../../amplify-preview/AgentTokensPanel';
++const row={id:'d1b55b67-2778-4191-a525-1c47196ea1c2',label:'Codex de prueba',scopes:['tasks:read' as const],expiresAt:'2099-12-18T00:00:00Z',revokedAt:null};
++describe('Agentes conectados del piloto',()=>{
++ it('shows the token once and requires confirmation before revoking',async()=>{
++  const api={
++   list:vi.fn().mockResolvedValueOnce([]).mockResolvedValue([{...row,revokedAt:'2026-12-17T00:00:00Z'}]),
++   create:vi.fn().mockResolvedValue({...row,token:'synthetic-once'}),
++   revoke:vi.fn().mockResolvedValue(undefined),
++  };
++  const view=render(<AgentTokensPanel key="alice" api={api} owner="alice"/>);
++  await screen.findByText('Aún no has generado tokens.');
++  fireEvent.change(screen.getByLabelText('Nombre'),{target:{value:'Codex de prueba'}});
++  fireEvent.click(screen.getByRole('button',{name:'Generar token'}));
++  await screen.findByText('synthetic-once');
++  expect(api.create).toHaveBeenCalledWith('alice',{label:'Codex de prueba',scopes:['tasks:read'],unit:'hours',amount:1},expect.any(AbortSignal));
++  fireEvent.click(screen.getByRole('button',{name:'Ocultar token'}));
++  expect(screen.queryByText('synthetic-once')).toBeNull();
++  fireEvent.click(screen.getByRole('button',{name:'Revocar'}));
++  expect(api.revoke).not.toHaveBeenCalled();
++  fireEvent.click(screen.getByRole('button',{name:'Confirmar revocación'}));
++  await screen.findByText('Token revocado. Las tareas no se borraron.');
++  expect(api.revoke).toHaveBeenCalledWith('alice',row.id,expect.any(AbortSignal));
++  view.unmount();
++ });
++ it('suppresses a late token result after changing accounts',async()=>{
++  let finish:(x:typeof row&{token:string})=>void=()=>{};
++  const api={list:vi.fn().mockResolvedValue([]),create:vi.fn().mockImplementation(()=>new Promise(resolve=>{finish=resolve;})),revoke:vi.fn()};
++  const view=render(<AgentTokensPanel key="alice" api={api} owner="alice"/>);
++  await screen.findByText('Aún no has generado tokens.');
++  fireEvent.change(screen.getByLabelText('Nombre'),{target:{value:'Codex'}});
++  fireEvent.click(screen.getByRole('button',{name:'Generar token'}));
++  const signal=api.create.mock.calls[0][2] as AbortSignal;
++  view.rerender(<AgentTokensPanel key="bob" api={api} owner="bob"/>);
++  expect(signal.aborted).toBe(true);
++  finish({...row,token:'synthetic-old-account'});
++  await waitFor(()=>expect(api.list).toHaveBeenLastCalledWith('bob',expect.any(AbortSignal)));
++  await screen.findByText('Aún no has generado tokens.');
++  expect(screen.queryByText('synthetic-old-account')).toBeNull();
++  view.unmount();
++ });
++});
