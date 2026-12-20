@@ -13,7 +13,8 @@
       "emailAndPassword": {
         "enabled": true,
         "minPasswordLength": 12,
-        "disableSignUp": true
+          "disableSignUp": false,
+          "requireEmailVerification": true
       },
       "account": {
         "accountLinking": {

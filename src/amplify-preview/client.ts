@@ -180,6 +180,16 @@ export function createPreviewApi(url: string, key: string) {
             if (error || !data?.session?.user) throw new Error('Could not sign in. Check your preview account details.');
             return data.session.user;
         },
+        async register(email: string, password: string): Promise<{ user: PreviewUser; signedIn: boolean }> {
+            const { data, error } = await backend.auth.signUp.email({ email: email.trim().toLowerCase(), password });
+            if (error || !data?.user) {
+                if (error?.code === 'PASSWORD_TOO_SHORT') throw new Error('La contraseña debe tener al menos 12 caracteres.');
+                if (error?.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') throw new Error('Ya existe una cuenta con ese correo. Inicia sesión o recupera la contraseña.');
+                if (error?.code === 'EMAIL_PASSWORD_SIGN_UP_DISABLED') throw new Error('El registro con correo y contraseña aún no está habilitado en este entorno.');
+                throw new Error('No se pudo crear la cuenta. Revisa los datos e inténtalo de nuevo.');
+            }
+            return { user: data.user, signedIn: Boolean(data.session) };
+        },
         async beginSocialSignIn(provider: KoliumSocialProvider): Promise<string> {
             if (!isKoliumSocialProvider(provider)) throw new Error('Proveedor de acceso no permitido.');
             const callbackURL = new URL('/auth/callback', window.location.origin).href;

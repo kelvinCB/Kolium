@@ -28,7 +28,7 @@ try {
     const registration = production && landingURL.pathname.replace(/\/+$/, '') === '/register';
     root.render(production && landingURL.pathname === '/pricing' && !recoveryRoute ?
         <Suspense fallback={<main role="status">Cargando…</main>}><LegacyPricing /></Suspense> : recoveryRoute ? <PasswordRecoveryPage api={api.recovery} route={recoveryRoute} /> :
-        registration ? <ProductionRegister providers={socialProviders} begin={api.beginSocialSignIn} /> : <Preview api={api} board={board} socialProviders={socialProviders}
+        registration ? <ProductionRegister providers={socialProviders} begin={api.beginSocialSignIn} register={api.register} /> : <Preview api={api} board={board} socialProviders={socialProviders}
         accountLinkingEnabled={accountLinkingEnabled}
         openConnections={accountLinkingEnabled && landingURL.searchParams.get('profile') === 'connections'}
         landingErrorCode={landingURL.searchParams.get('error')}
