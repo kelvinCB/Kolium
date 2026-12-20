@@ -23,7 +23,8 @@ test('Kolium migrations preserve account isolation for stateless create-only cal
   for(const f of (await readdir(resolve(projectRoot,'amplify-schema'))).filter(x=>x.endsWith('.sql')).sort())
     await db.exec(await readFile(resolve(projectRoot,'amplify-schema',f),'utf8'));
   const migrationDir=resolve(projectRoot,'migrations');
-  for(const f of (await readdir(migrationDir)).filter(x=>x.endsWith('.sql')).sort())
+  const schemaFiles=new Set((await readdir(resolve(projectRoot,'amplify-schema'))).filter(x=>x.endsWith('.sql')));
+  for(const f of (await readdir(migrationDir)).filter(x=>x.endsWith('.sql')&&!schemaFiles.has(x)).sort())
     await db.exec(await readFile(resolve(migrationDir,f),'utf8'));
   const headers=(fingerprint,requestKey)=>db.query("SELECT set_config('request.headers',$1,false)",[
     JSON.stringify({'x-kolium-mcp-fingerprint':fingerprint,'x-kolium-mcp-request-key':requestKey})]);
