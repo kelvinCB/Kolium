@@ -1,6 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
+import {dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
@@ -17,60 +19,61 @@ test('Kolium migrations preserve account isolation for stateless create-only cal
     CREATE FUNCTION auth.uid() RETURNS text LANGUAGE sql AS
      'SELECT NULLIF(current_setting(''fixture.uid'',true),'''')';
   `);
-  for(const f of (await readdir('../../../amplify-schema')).filter(x=>x.endsWith('.sql')).sort())
-    await db.exec(await readFile('../../../amplify-schema/'+f,'utf8'));
-  await db.exec(`
-    CREATE SCHEMA private_fixture;
-    CREATE TABLE private_fixture.control (singleton boolean PRIMARY KEY CHECK(singleton), enabled boolean NOT NULL DEFAULT false);
-    INSERT INTO private_fixture.control(singleton) VALUES(true);
-    CREATE TABLE private_fixture.capability (fingerprint text PRIMARY KEY, owner_id text NOT NULL, expires timestamptz NOT NULL, revoked boolean NOT NULL DEFAULT false);
-    ALTER TABLE private_fixture.capability ENABLE ROW LEVEL SECURITY;
-    GRANT USAGE ON SCHEMA private_fixture TO anon;
-    GRANT SELECT (enabled) ON private_fixture.control TO anon;
-    GRANT SELECT (owner_id) ON private_fixture.capability TO anon;
-    CREATE POLICY active_capability ON private_fixture.capability FOR SELECT TO anon USING (
-      fingerprint = encode(sha256(convert_to((nullif(current_setting('request.headers',true),'')::jsonb)->>'x-fixture-capability','UTF8')),'hex')
-      AND expires > statement_timestamp() AND NOT revoked
-      AND EXISTS(SELECT 1 FROM private_fixture.control WHERE enabled)
-    );
-    ALTER TABLE public.tasks ADD COLUMN fixture_request uuid;
-    CREATE UNIQUE INDEX fixture_one_task_per_request ON public.tasks(user_id,fixture_request) WHERE fixture_request IS NOT NULL;
-    GRANT INSERT (user_id,title,fixture_request) ON public.tasks TO anon;
-    CREATE POLICY create_only ON public.tasks FOR INSERT TO anon WITH CHECK (
-      fixture_request IS NOT NULL AND length(title) BETWEEN 1 AND 200 AND EXISTS (SELECT 1 FROM private_fixture.capability c WHERE c.owner_id=tasks.user_id)
-    );`);
-  await db.query("INSERT INTO private_fixture.capability VALUES ($1,'alice',now()+interval '90 seconds',false)",[digest]);
-  const create=(owner,t,id=randomUUID())=>db.query('INSERT INTO public.tasks(user_id,title,fixture_request) VALUES ($1,$2,$3)',[owner,t,id]);
-  const headers=(t)=>db.query("SELECT set_config('request.headers',$1,false)",[JSON.stringify(t?{'x-fixture-capability':t}:{})]);
+  const projectRoot=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
+  for(const f of (await readdir(resolve(projectRoot,'amplify-schema'))).filter(x=>x.endsWith('.sql')).sort())
+    await db.exec(await readFile(resolve(projectRoot,'amplify-schema',f),'utf8'));
+  const migrationDir=resolve(projectRoot,'migrations');
+  for(const f of (await readdir(migrationDir)).filter(x=>x.endsWith('.sql')).sort())
+    await db.exec(await readFile(resolve(migrationDir,f),'utf8'));
+  const headers=(fingerprint,requestKey)=>db.query("SELECT set_config('request.headers',$1,false)",[
+    JSON.stringify({'x-kolium-mcp-fingerprint':fingerprint,'x-kolium-mcp-request-key':requestKey})]);
+  const create=(owner,title,key)=>db.query('INSERT INTO public.tasks(user_id,title,status,mcp_request_key,mcp_request_title) VALUES ($1,$2,\'Open\',$3,$2) RETURNING id,mcp_request_title',[owner,title,key]);
+  await db.exec('SET ROLE authenticated; SELECT set_config(\'fixture.uid\',\'alice\',false)');
+  await assert.rejects(db.query("INSERT INTO public.personal_access_tokens(user_id,name,token_prefix,token_hash,expires_at) VALUES ('alice','off','kolium_pilot_',$1,now()+interval '90 seconds')",[digest]));
+  await db.exec('RESET ROLE; UPDATE kolium_private.mcp_pilot_settings SET enabled=true; SET ROLE authenticated');
+  const tokenB=randomBytes(32).toString('hex'), digestB=createHash('sha256').update(tokenB).digest('hex');
+  await db.query("INSERT INTO public.personal_access_tokens(user_id,name,token_prefix,token_hash,expires_at) VALUES ('alice','agent-a','kolium_pilot_', $1, now()+interval '90 seconds'), ('alice','agent-b','kolium_pilot_', $2, now()+interval '90 seconds')",[digest,digestB]);
+  await db.exec('RESET ROLE');
+  const tokenRows=await db.query('SELECT id,name,token_prefix FROM public.personal_access_tokens ORDER BY name');
+  const tokenAId=tokenRows.rows[0].id, tokenBId=tokenRows.rows[1].id;
   await db.exec('SET ROLE anon');
-  await headers();
-  await assert.rejects(create('alice','No token'));
-  await headers(token);
-  await assert.rejects(create('alice','Default off'));
-  await db.exec('RESET ROLE; UPDATE private_fixture.control SET enabled=true; SET ROLE anon');
-  await assert.rejects(create('bob','Wrong account'));
-  await assert.rejects(db.query('SELECT * FROM public.tasks'));
-  await assert.rejects(db.query("INSERT INTO public.tasks(user_id,title,status) VALUES ('alice','No extra columns','Completed')"));
-  const firstRequest=randomUUID();
-  await assert.rejects(create('alice','Missing request ID',null));
-  await create('alice','First worker',firstRequest);
-  await db.exec('RESET ROLE; RESET request.headers; SET ROLE anon;');
-  await headers(token);
-  await assert.rejects(create('alice','First worker',firstRequest),{code:'23505'});
-  await assert.rejects(create('alice','Different payload',firstRequest),{code:'23505'});
-  await create('alice','Fresh request');
-  await db.exec('RESET ROLE; UPDATE private_fixture.control SET enabled=false; SET ROLE anon;');
-  await assert.rejects(create('alice','Paused'));
-  await assert.rejects(db.exec('UPDATE private_fixture.control SET enabled=true'));
-  await db.exec('RESET ROLE; UPDATE private_fixture.control SET enabled=true; UPDATE private_fixture.capability SET expires=clock_timestamp(); SET ROLE anon;');
-  await assert.rejects(create('alice','Expired'));
-  await db.exec("RESET ROLE; UPDATE private_fixture.capability SET revoked=true,expires=now()+interval '90 seconds'; SET ROLE anon;");
-  await headers(token);
-  await assert.rejects(create('alice','Revoked'));
+  await headers(digest,createHash('sha256').update(randomUUID()).digest('hex'));
+  await assert.rejects(create('alice','Default off',createHash('sha256').update(randomUUID()).digest('hex')));
+  await db.exec('RESET ROLE; SET ROLE anon');
+  const requestKey=createHash('sha256').update(tokenRows.rows[0].id+'\0'+randomUUID()).digest('hex');
+  await headers(digest,requestKey);
+  await assert.rejects(create('alice','Missing request key',null));
+  await assert.rejects(create('bob','Wrong account',requestKey));
+  const created=await create('alice','First worker',requestKey);
+  await db.exec('RESET ROLE; SET ROLE anon');
+  await headers(digest,requestKey);
+  const receipt=await db.query('SELECT id,mcp_request_title FROM public.tasks WHERE mcp_request_key=$1',[requestKey]);
+  assert.equal(receipt.rows[0].id,created.rows[0].id);
+  assert.equal(receipt.rows[0].mcp_request_title,'First worker');
+  await assert.rejects(db.query('SELECT title FROM public.tasks'));
+  await assert.rejects(db.query("INSERT INTO public.tasks(user_id,title,status) VALUES ('alice','No request id','Open')"));
+  await assert.rejects(create('alice','Conflicting title',requestKey),{code:'23505'});
+  await db.exec('RESET ROLE; SET ROLE authenticated; SELECT set_config(\'fixture.uid\',\'alice\',false)');
+  await db.query("UPDATE public.personal_access_tokens SET revoked_at=now() WHERE id=$1",[tokenAId]);
+  await db.exec('RESET ROLE; SET ROLE anon');
+  await headers(digest,requestKey);
+  await assert.rejects(create('alice','Revoked',requestKey));
+  const nextKey=createHash('sha256').update(tokenB+'\0'+randomUUID()).digest('hex');
+  await headers(digestB,nextKey);
+  await create('alice','Second agent still works',nextKey);
+  await db.exec('RESET ROLE');
+  await db.query('UPDATE public.personal_access_tokens SET expires_at=clock_timestamp() WHERE id=$1',[tokenBId]);
+  await db.exec('SET ROLE anon');
+  const expiredKey=createHash('sha256').update(randomUUID()).digest('hex');
+  await headers(digestB,expiredKey);
+  await assert.rejects(create('alice','Expired',expiredKey));
+  await db.exec('RESET ROLE; UPDATE kolium_private.mcp_pilot_settings SET enabled=false; SET ROLE anon');
+  await headers(digest,createHash('sha256').update(randomUUID()).digest('hex'));
+  await assert.rejects(create('alice','Paused',createHash('sha256').update(randomUUID()).digest('hex')));
   await db.exec("RESET ROLE; SET ROLE authenticated; SELECT set_config('fixture.uid','bob',false);");
   assert.equal((await db.query('SELECT id FROM public.tasks')).rows.length,0);
   await db.exec("SELECT set_config('fixture.uid','alice',false);");
   assert.deepEqual((await db.query('SELECT user_id AS owner_id,title FROM public.tasks ORDER BY title')).rows,
-    [{owner_id:'alice',title:'First worker'},{owner_id:'alice',title:'Fresh request'}]);
+    [{owner_id:'alice',title:'First worker'},{owner_id:'alice',title:'Second agent still works'}]);
  } finally {await db.close();}
 });

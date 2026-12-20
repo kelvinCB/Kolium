@@ -20,7 +20,7 @@ import type { PreviewTask, PreviewUser, createPreviewApi } from './client';
 import { existingAccountGuidance, type KoliumSocialProvider } from './socialSignIn';
 
 type FullPreviewApi = ReturnType<typeof createPreviewApi>;
-type OptionalMethods = 'listBoardTimers' | 'exportBoardCsv' | 'importBoardCsv' | 'askAi' | 'listTrash' | 'setTrash' | 'featureRequests' | 'beginSocialSignIn' | 'listLinkedProviders' | 'beginSocialLink';
+type OptionalMethods = 'listBoardTimers' | 'exportBoardCsv' | 'importBoardCsv' | 'askAi' | 'listTrash' | 'setTrash' | 'featureRequests' | 'beginSocialSignIn' | 'listLinkedProviders' | 'beginSocialLink' | 'agentTokens';
 export type PreviewApi = Omit<FullPreviewApi, 'recovery' | OptionalMethods> & Partial<Pick<FullPreviewApi, OptionalMethods>>;
 const socialButtons = [
     ['google', 'Continuar con Google'],
@@ -272,7 +272,7 @@ export function Preview({ api, board, socialProviders = [], productionLogin, acc
                     <DashboardTaskActions disabled={loading} close={closeCreate}/>
                 </form>}
             </DashboardDialog>}
-            {panel==='profile' && <DashboardDialog title={t('account.my_profile')} profileForm close={()=>setPanel(null)}><ProfileEditor api={api.profile} state={dashboardProfile} email={user.email} close={()=>setPanel(null)} connections={connections} /></DashboardDialog>}
+            {panel==='profile' && <DashboardDialog title={t('account.my_profile')} profileForm close={()=>setPanel(null)}><ProfileEditor api={api.profile} state={dashboardProfile} email={user.email} close={()=>setPanel(null)} connections={connections} agents={api.agentTokens} /></DashboardDialog>}
             {panel==='export' && api.exportBoardCsv && <TaskCsvExportDialog close={()=>setPanel(null)}
                 submit={async mode=>{
                     const csv = await api.exportBoardCsv!(user.id,mode==='complete'?'complete':exportIds);
@@ -343,6 +343,7 @@ export function Preview({ api, board, socialProviders = [], productionLogin, acc
             <input id="preview-password" name="password" type="password" autoComplete="current-password" className="block border p-2" required />
             <button className="rounded bg-indigo-700 px-3 py-2 text-white" disabled={loading}>Entrar</button>
         </form>}
+        {!user && import.meta.env.KOLIUM_AMPLIFY_MCP && <p className="text-sm">¿Aún no tienes cuenta? <a className="font-semibold text-indigo-700 underline" href="/register">Crear cuenta de prueba</a></p>}
         {!user && api.beginSocialSignIn && socialButtons.some(([provider]) => socialProviders.includes(provider)) &&
             <div className="space-y-2" aria-label="Otras formas de entrar" role="group">
                 {socialButtons.filter(([provider]) => socialProviders.includes(provider)).map(([provider, label]) =>

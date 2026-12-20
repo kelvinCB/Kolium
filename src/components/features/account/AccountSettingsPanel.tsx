@@ -11,18 +11,28 @@ import {
 
 interface AccountSettingsPanelProps {
   theme: 'dark' | 'light';
+  tokenApi?: PersonalAccessTokenApi;
+  shortLived?: boolean;
+  title?: string;
+  description?: string;
 }
+
+export type PersonalAccessTokenApi = {
+  list: () => Promise<PersonalAccessToken[]>;
+  create: (name: string, expiresInDays: number | null) => Promise<{ token: string }>;
+  revoke: (id: string) => Promise<unknown>;
+};
 
 const formatDate = (value: string | null, locale: string) => {
   if (!value) return null;
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
 };
 
-export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ theme }) => {
+export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ theme, tokenApi, shortLived = false, title, description }) => {
   const { t, i18n } = useTranslation();
   const [tokens, setTokens] = useState<PersonalAccessToken[]>([]);
   const [name, setName] = useState('');
-  const [expiresInDays, setExpiresInDays] = useState<number | null>(90);
+  const [expiresInDays, setExpiresInDays] = useState<number | null>(shortLived ? 1/24 : 90);
   const [newToken, setNewToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -32,14 +42,14 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ them
   const loadTokens = useCallback(async () => {
     setIsLoading(true);
     try {
-      setTokens(await personalAccessTokenService.list());
+      setTokens(await (tokenApi ?? personalAccessTokenService).list());
       setError(null);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : t('account.settings_load_error'));
     } finally {
       setIsLoading(false);
     }
-  }, [t]);
+  }, [t, tokenApi]);
 
   useEffect(() => {
     void loadTokens();
@@ -56,7 +66,7 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ them
     setError(null);
     setNotice(null);
     try {
-      const created = await personalAccessTokenService.create(name.trim(), expiresInDays);
+      const created = await (tokenApi ?? personalAccessTokenService).create(name.trim(), expiresInDays);
       setNewToken(created.token);
       setName('');
       setNotice(t('account.settings_token_created'));
@@ -71,7 +81,7 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ them
   const handleRevoke = async (id: string) => {
     setError(null);
     try {
-      await personalAccessTokenService.revoke(id);
+      await (tokenApi ?? personalAccessTokenService).revoke(id);
       setTokens((current) => current.map((token) => token.id === id
         ? { ...token, revoked_at: new Date().toISOString() }
         : token));
@@ -95,11 +105,11 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ them
         <div className="flex items-center gap-2">
           <ShieldCheck size={20} className="text-indigo-500" />
           <h3 className={`text-lg font-semibold ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-            {t('account.settings_title')}
+            {title ?? t('account.settings_title')}
           </h3>
         </div>
         <p className={`mt-2 text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-          {t('account.settings_description')}
+          {description ?? t('account.settings_description')}
         </p>
       </div>
 
@@ -108,7 +118,7 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ them
           <KeyRound size={18} className="text-indigo-500" />
           <h4 className={`font-medium ${theme === 'dark' ? 'text-gray-100' : 'text-gray-900'}`}>{t('account.settings_create_token')}</h4>
         </div>
-        <div className="space-y-1.5">
+        {!shortLived && <div className="space-y-1.5">
           <Label htmlFor="personal-access-token-name" className={theme === 'dark' ? 'text-gray-200' : ''}>{t('account.settings_token_name')}</Label>
           <Input
             id="personal-access-token-name"
@@ -119,7 +129,8 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ them
             className={inputClass}
             disabled={isSaving}
           />
-        </div>
+        </div>}
+        {shortLived && <p className={`text-sm ${theme === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>Caduca automáticamente en una hora.</p>}
         <div className="space-y-1.5">
           <Label htmlFor="personal-access-token-expiration" className={theme === 'dark' ? 'text-gray-200' : ''}>{t('account.settings_token_expiration')}</Label>
           <select

@@ -26,6 +26,39 @@ export function createPreviewApi(url: string, key: string) {
     }
 
     const taskStore = createAmplifyTaskStore(backend);
+    const agentTokens = import.meta.env.KOLIUM_AMPLIFY_MCP ? {
+        async list() {
+            const {data,error}=await backend.from('personal_access_tokens')
+                .select('id,name,token_prefix,created_at,last_used_at,expires_at,revoked_at').order('created_at',{ascending:false});
+            if(error)throw new Error('No se pudieron cargar los agentes conectados.');
+            return (data??[]).map((row:any)=>({id:String(row.id),name:String(row.name),token_prefix:String(row.token_prefix),
+                created_at:String(row.created_at),last_used_at:row.last_used_at?String(row.last_used_at):null,
+                expires_at:String(row.expires_at),revoked_at:row.revoked_at?String(row.revoked_at):null}));
+        },
+        async create(name:string) {
+            const normalized=name.trim();
+            if(!normalized||normalized.length>60)throw new Error('El nombre del agente debe tener entre 1 y 60 caracteres.');
+            const {data:sessionData,error:sessionError}=await backend.auth.getSession();
+            const session=sessionData.session;
+            if(sessionError||!session?.user?.id)throw new Error('Inicia sesión de nuevo para crear un token.');
+            const bytes=crypto.getRandomValues(new Uint8Array(32));
+            const binary=Array.from(bytes,value=>String.fromCharCode(value)).join('');
+            const token='kolium_pilot_'+btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+            const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+            const fingerprint=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
+            const expiresAt=new Date(Date.now()+60*60*1000).toISOString();
+            const {error}=await backend.from('personal_access_tokens').insert({user_id:session.user.id,name:normalized,
+                token_prefix:token.slice(0,24),token_hash:fingerprint,expires_at:expiresAt});
+            if(error)throw new Error('No se pudo crear el token. Intenta de nuevo.');
+            return {token};
+        },
+        async revoke(id:string) {
+            if(!/^[0-9a-f-]{36}$/i.test(id))throw new Error('Token inválido.');
+            const {error}=await backend.from('personal_access_tokens').update({revoked_at:new Date().toISOString()})
+                .eq('id',id).is('revoked_at',null);
+            if(error)throw new Error('No se pudo revocar el token.');
+        },
+    } : undefined;
     const recovery = {
         async request(email: string, redirectTo: string, locale?: 'es' | 'en') {
             const localizedAuth = locale === 'es' || locale === 'en'
@@ -73,6 +106,7 @@ export function createPreviewApi(url: string, key: string) {
 
     return {
         recovery,
+        agentTokens,
         async listTrash(): Promise<Array<{id:string;title:string}>> {
             const {data,error}=await backend.rpc('kolium_fixture_trash_entries',{});
             if(error)throw new Error('No se pudo cargar la papelera.');

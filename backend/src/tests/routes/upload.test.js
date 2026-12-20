@@ -13,7 +13,8 @@ jest.mock('../../middlewares/authMiddleware', () => ({
 
 // Mock controller
 jest.mock('../../controllers/uploadController', () => ({
-    uploadFile: (req, res) => res.status(201).json({ message: 'Mocked Upload Success' })
+    uploadFile: (req, res) => res.status(201).json({ message: 'Mocked Upload Success' }),
+    downloadAttachment: (req, res) => res.status(200).send('Mocked attachment')
 }));
 
 const app = express();

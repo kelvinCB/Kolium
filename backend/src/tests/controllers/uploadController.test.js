@@ -75,7 +75,7 @@ describe('Upload Controller', () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       message: 'File uploaded successfully',
       file: expect.objectContaining({
-        url: 'http://example.com/file.jpg'
+        url: expect.stringMatching(/^\/api\/upload\/attachments\/test-user-id\//)
       })
     }));
   });

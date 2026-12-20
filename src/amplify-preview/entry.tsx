@@ -25,7 +25,7 @@ try {
     const socialProviders: KoliumSocialProvider[] = [];
     if (import.meta.env.KOLIUM_AMPLIFY_GOOGLE_LOGIN) socialProviders.push('google');
     if (import.meta.env.KOLIUM_AMPLIFY_GITHUB_LOGIN) socialProviders.push('github');
-    const registration = production && landingURL.pathname.replace(/\/+$/, '') === '/register';
+    const registration = (production || import.meta.env.KOLIUM_AMPLIFY_MCP) && landingURL.pathname.replace(/\/+$/, '') === '/register';
     root.render(production && landingURL.pathname === '/pricing' && !recoveryRoute ?
         <Suspense fallback={<main role="status">Cargando…</main>}><LegacyPricing /></Suspense> : recoveryRoute ? <PasswordRecoveryPage api={api.recovery} route={recoveryRoute} /> :
         registration ? <ProductionRegister providers={socialProviders} begin={api.beginSocialSignIn} register={api.register} /> : <Preview api={api} board={board} socialProviders={socialProviders}

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '../contexts/ThemeContext';
 import ImageCropModal from '../components/features/account/ImageCropModal';
+import { AccountSettingsPanel, type PersonalAccessTokenApi } from '../components/features/account/AccountSettingsPanel';
 import { DashboardAvatar } from './DashboardAvatar';
 import type { createPreviewProfile, ProfileFields } from './profile';
 import type { useDashboardProfile } from './useDashboardProfile';
@@ -10,15 +12,16 @@ import { ConnectedAccounts, type ConnectedAccountsProps } from './ConnectedAccou
 const empty:ProfileFields={username:'',display_name:null,about:null,linkedin:null};
 const field='block w-full rounded-lg border border-gray-200 bg-white p-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-gray-900 dark:disabled:text-gray-400';
 const supported=new Set(['image/png','image/jpeg']);
-export function ProfileEditor({api,connections,email,state,close}:{
-    api:ReturnType<typeof createPreviewProfile>;connections?:ConnectedAccountsProps;email?:string;
+export function ProfileEditor({api,connections,agents,email,state,close}:{
+    api:ReturnType<typeof createPreviewProfile>;connections?:ConnectedAccountsProps;agents?:PersonalAccessTokenApi;email?:string;
     state:ReturnType<typeof useDashboardProfile>;close:()=>void;
 }) {
     const {t}=useTranslation();
+    const {theme}=useTheme();
     const {profile,ready,url}=state;
     const [draft,setDraft]=useState<ProfileFields|null>(null);
     const form=draft??profile??empty;
-    const [tab,setTab]=useState<'profile'|'connections'>('profile');
+    const [tab,setTab]=useState<'profile'|'connections'|'agents'>('profile');
     const [selected,setSelected]=useState<File|null>(null);
     const [source,setSource]=useState('');
     const [busy,setBusy]=useState(false);
@@ -49,11 +52,14 @@ export function ProfileEditor({api,connections,email,state,close}:{
     }
     const name=profile?.display_name?.trim()||profile?.username||email?.split('@')[0];
     return <section aria-label={t('account.my_profile')} className="space-y-0">
-        {connections && <div className="flex gap-2 border-b border-gray-200 px-6 pt-4 dark:border-gray-700" aria-label={t('account.settings')}>
+        {(connections||agents) && <div className="flex flex-wrap gap-2 border-b border-gray-200 px-6 pt-4 dark:border-gray-700" aria-label={t('account.settings')}>
             <button type="button" aria-pressed={tab==='profile'} onClick={()=>setTab('profile')} className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab==='profile'?'border-indigo-500 text-indigo-700 dark:text-indigo-300':'border-transparent'}`}>{t('account.my_profile')}</button>
-            <button type="button" aria-pressed={tab==='connections'} onClick={()=>setTab('connections')} className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab==='connections'?'border-indigo-500 text-indigo-700 dark:text-indigo-300':'border-transparent'}`}>{t('account.settings')}</button>
+            {connections && <button type="button" aria-pressed={tab==='connections'} onClick={()=>setTab('connections')} className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab==='connections'?'border-indigo-500 text-indigo-700 dark:text-indigo-300':'border-transparent'}`}>{t('account.settings')}</button>}
+            {agents && <button type="button" aria-pressed={tab==='agents'} onClick={()=>setTab('agents')} className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab==='agents'?'border-indigo-500 text-indigo-700 dark:text-indigo-300':'border-transparent'}`}>Agentes conectados</button>}
         </div>}
-        {tab==='connections' && connections ? <div className="p-6"><ConnectedAccounts {...connections}/></div> : <>
+        {tab==='agents' && agents ? <div className="p-6"><AccountSettingsPanel theme={theme} tokenApi={agents} shortLived
+            title="Agentes conectados" description="Cada token solo puede crear tareas en esta cuenta. Revócalo cuando quieras." /></div> :
+        tab==='connections' && connections ? <div className="p-6"><ConnectedAccounts {...connections}/></div> : <>
             <div className="h-36 bg-[linear-gradient(135deg,#6366f1_0%,#8b5cf6_100%)] dark:bg-[linear-gradient(135deg,#4f46e5_0%,#7c3aed_100%)]" />
             <div className="-mt-14 flex justify-center">
                 <button type="button" disabled={!ready||!profile||busy} onClick={()=>input.current?.click()}
