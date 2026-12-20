@@ -82,7 +82,7 @@ describe('Amplify profile account linking UI', () => {
         const data=ui();
         render(<Preview api={data.api} board={data.board} socialProviders={['google','github']} />);
         fireEvent.click(await screen.findByTestId('account-menu-button'));
-        fireEvent.click(await screen.findByRole('button',{name:/perfil|account.profile/i}));
+        fireEvent.click(await screen.findByRole('button',{name:/account.my_profile/i}));
         expect(screen.queryByRole('button',{name:'Vincular GitHub'})).not.toBeInTheDocument();
         expect(data.listLinkedProviders).not.toHaveBeenCalled();
     });

@@ -272,7 +272,7 @@ export function Preview({ api, board, socialProviders = [], productionLogin, acc
                     <DashboardTaskActions disabled={loading} close={closeCreate}/>
                 </form>}
             </DashboardDialog>}
-            {panel==='profile' && <DashboardDialog title={t('account.my_profile')} profileForm close={()=>setPanel(null)}><ProfileEditor api={api.profile} state={dashboardProfile} email={user.email} close={()=>setPanel(null)} connections={connections} agents={api.agentTokens} /></DashboardDialog>}
+            {panel==='profile' && <DashboardDialog title={t('account.my_profile')} profileForm close={()=>setPanel(null)}><ProfileEditor api={api.profile} state={dashboardProfile} email={user.email} close={()=>setPanel(null)} connections={connections} agents={api.agentTokens} initialTab={openConnections && accountLinkingEnabled ? 'connections' : 'profile'} /></DashboardDialog>}
             {panel==='export' && api.exportBoardCsv && <TaskCsvExportDialog close={()=>setPanel(null)}
                 submit={async mode=>{
                     const csv = await api.exportBoardCsv!(user.id,mode==='complete'?'complete':exportIds);

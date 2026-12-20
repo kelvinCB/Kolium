@@ -1,6 +1,18 @@
 import { vi } from 'vitest';
 import '@testing-library/jest-dom';
 
+const testStorageValues = new Map<string, string>();
+const testLocalStorage = {
+  get length() { return testStorageValues.size; },
+  clear: () => testStorageValues.clear(),
+  getItem: (key: string) => testStorageValues.get(key) ?? null,
+  key: (index: number) => [...testStorageValues.keys()][index] ?? null,
+  removeItem: (key: string) => testStorageValues.delete(key),
+  setItem: (key: string, value: string) => testStorageValues.set(key, String(value)),
+};
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: testLocalStorage });
+Object.defineProperty(window, 'localStorage', { configurable: true, value: testLocalStorage });
+
 // Global mock for react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

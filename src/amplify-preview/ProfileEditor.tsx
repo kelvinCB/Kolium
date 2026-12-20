@@ -12,16 +12,17 @@ import { ConnectedAccounts, type ConnectedAccountsProps } from './ConnectedAccou
 const empty:ProfileFields={username:'',display_name:null,about:null,linkedin:null};
 const field='block w-full rounded-lg border border-gray-200 bg-white p-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-gray-900 dark:disabled:text-gray-400';
 const supported=new Set(['image/png','image/jpeg']);
-export function ProfileEditor({api,connections,agents,email,state,close}:{
+export function ProfileEditor({api,connections,agents,email,state,close,initialTab='profile'}:{
     api:ReturnType<typeof createPreviewProfile>;connections?:ConnectedAccountsProps;agents?:PersonalAccessTokenApi;email?:string;
     state:ReturnType<typeof useDashboardProfile>;close:()=>void;
+    initialTab?:'profile'|'connections'|'agents';
 }) {
     const {t}=useTranslation();
     const {theme}=useTheme();
     const {profile,ready,url}=state;
     const [draft,setDraft]=useState<ProfileFields|null>(null);
     const form=draft??profile??empty;
-    const [tab,setTab]=useState<'profile'|'connections'|'agents'>('profile');
+    const [tab,setTab]=useState<'profile'|'connections'|'agents'>(initialTab);
     const [selected,setSelected]=useState<File|null>(null);
     const [source,setSource]=useState('');
     const [busy,setBusy]=useState(false);

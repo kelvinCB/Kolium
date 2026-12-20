@@ -14,6 +14,16 @@
         "disableSignUp": false,
         "requireEmailVerification": true
       },
+      "socialProviders": {
+        "google": {
+          "clientId": "308247720601-fbjna2f54rde86o8h95005fa3a9l7f5h.apps.googleusercontent.com",
+          "clientSecret": "${env:KOLIUM_GOOGLE_OAUTH_SECRET}"
+        },
+        "github": {
+          "clientId": "Ov23liTwyuzUYZYioUjE",
+          "clientSecret": "${env:KOLIUM_GITHUB_OAUTH_SECRET}"
+        }
+      },
       "account": {
         "accountLinking": { "enabled": false }
       }
