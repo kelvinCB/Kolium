@@ -18,8 +18,7 @@ function createAmplifyMcp(env = process.env, { makeBackend = createClient, now =
     });
     router.post('/', express.json({ limit:'32kb', inflate:false, strict:true }), async (req, res) => {
         const origin = env.KOLIUM_MCP_ORIGIN;
-        const isolatedBranch = env.AMPLIFY_ENVIRONMENT_NAME === 'preview' &&
-            /:app\/kolium-migration-preview\/environment\/preview\/branch\/source-upload$/.test(env.AMPLIFY_BACKEND_BRANCH_ARN ?? '');
+        const isolatedBranch = /:app\/kolium-migration-preview\/environment\/preview\/branch\/source-upload$/.test(env.AMPLIFY_BACKEND_BRANCH_ARN ?? '');
         if (!isolatedBranch || env.KOLIUM_MCP_ENABLED !== '1' || !origin || !/^https:\/\//.test(origin)) return res.sendStatus(404);
         if (req.path !== '/' || (req.get('origin') && req.get('origin') !== origin) || req.get('cookie')) return res.sendStatus(400);
         if (!req.is('application/json')) return res.sendStatus(415);

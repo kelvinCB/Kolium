@@ -1,8 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
 const branch = process.env.AMPLIFY_BACKEND_BRANCH_ARN ?? '';
-if (process.env.AMPLIFY_ENVIRONMENT_NAME !== 'preview' ||
-    !/:app\/kolium-migration-preview\/environment\/preview\/branch\/source-upload$/.test(branch)) {
+if (!/:app\/kolium-migration-preview\/environment\/preview\/branch\/source-upload$/.test(branch)) {
     throw new Error('This release is restricted to the isolated Amplify preview backend.');
 }
 

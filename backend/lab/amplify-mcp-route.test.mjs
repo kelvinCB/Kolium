@@ -37,7 +37,7 @@ test('hosted-shaped MCP creates only for a valid owner token and deduplicates st
  };
  const env={
    KOLIUM_MCP_ENABLED:'1',KOLIUM_MCP_ORIGIN:'https://pilot.example',
-   AMPLIFY_ENVIRONMENT_NAME:'preview',AMPLIFY_BACKEND_BRANCH_ARN:'arn:aws:amplifygen3:us-east-2:188066927139:app/kolium-migration-preview/environment/preview/branch/source-upload',
+   AMPLIFY_BACKEND_BRANCH_ARN:'arn:aws:amplifygen3:us-east-2:188066927139:app/kolium-migration-preview/environment/preview/branch/source-upload',
    AMPLIFY_BACKEND_URL:'https://backend.example/',AMPLIFY_BACKEND_PUBLISHABLE_KEY:'public-test-key',
  };
  const app=express();app.use('/api/mcp',routeModule.createAmplifyMcp(env,{makeBackend}));
