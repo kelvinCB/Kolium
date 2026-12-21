@@ -3,25 +3,9 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-const amplifyPreviewBuild = process.env.KOLIUM_AMPLIFY_PREVIEW === '1';
-
-const amplifyPreviewEntry = {
-  name: 'kolium-amplify-preview-entry',
-  transformIndexHtml: {
-    order: 'pre' as const,
-    handler(html: string) {
-      if (!amplifyPreviewBuild) return html;
-      if (!/src=(['"])\/src\/main\.tsx\1/.test(html)) {
-        throw new Error('The Amplify preview build expected the standard Vite entry in index.html.');
-      }
-      return html.replace(/src=(['"])\/src\/main\.tsx\1/, 'src="/src/amplify-preview/entry.tsx"');
-    },
-  },
-};
-
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), amplifyPreviewEntry],
+  plugins: [react()],
   define: {
     'import.meta.env.KOLIUM_AMPLIFY_DRAFT_AI': JSON.stringify(process.env.KOLIUM_AMPLIFY_DRAFT_AI === '1'),
     'import.meta.env.KOLIUM_AMPLIFY_CSV_IMPORT': JSON.stringify(process.env.KOLIUM_AMPLIFY_CSV_IMPORT === '1'),
@@ -36,6 +20,7 @@ export default defineConfig({
     'import.meta.env.KOLIUM_AMPLIFY_MULTI_ATTACHMENTS': JSON.stringify(process.env.KOLIUM_AMPLIFY_MULTI_ATTACHMENTS === '1'),
     'import.meta.env.KOLIUM_AMPLIFY_UI_PARITY': JSON.stringify(process.env.KOLIUM_AMPLIFY_UI_PARITY === '1'),
     'import.meta.env.KOLIUM_AMPLIFY_PREVIEW': JSON.stringify(process.env.KOLIUM_AMPLIFY_PREVIEW === '1'),
+    'import.meta.env.KOLIUM_AMPLIFY_MCP': JSON.stringify(true),
     'import.meta.env.AMPLIFY_BACKEND_URL': JSON.stringify(process.env.AMPLIFY_BACKEND_URL ?? ''),
     'import.meta.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY': JSON.stringify(process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? ''),
   },
