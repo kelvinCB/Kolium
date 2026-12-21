@@ -11,7 +11,7 @@ const fieldStyle = 'appearance-none block w-full rounded-md border border-gray-3
 export function ProductionRegister({ providers, begin, register }: {
     providers: readonly KoliumSocialProvider[];
     begin: (provider: KoliumSocialProvider) => Promise<string>;
-    register: (email: string, password: string) => Promise<{ user: { id: string }; signedIn: boolean }>;
+    register: (email: string, password: string) => Promise<{ user: { id: string } | null; signedIn: boolean }>;
 }) {
     const { t, i18n } = useTranslation();
     const english = i18n.language?.startsWith('en');

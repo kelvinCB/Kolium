@@ -28,6 +28,16 @@ describe('Kolium Amplify registration route',()=>{
         await waitFor(()=>expect(begin).toHaveBeenCalledWith('github'));
         expect(await screen.findByRole('alert')).toHaveTextContent('Entra primero con tu contraseña');
     });
+    it('treats a successful unverified signup without a user session as pending verification',async()=>{
+        const register=vi.fn().mockResolvedValue({user:null,signedIn:false});
+        render(<ProductionRegister providers={[]} begin={vi.fn()} register={register}/>);
+        fireEvent.change(screen.getByTestId('register-email-input'),{target:{value:'pilot@example.test'}});
+        fireEvent.change(screen.getByTestId('password-input'),{target:{value:'TwelveChars!22'}});
+        fireEvent.click(screen.getByTestId('register-button'));
+        expect(await screen.findByRole('status')).toHaveTextContent('Revisa tu correo para confirmar');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('keeps password registration available when social providers are disabled',()=>{
         render(<ProductionRegister providers={[]} begin={vi.fn()} register={vi.fn()}/>);
         expect(screen.queryByTestId('google-login')).not.toBeInTheDocument();

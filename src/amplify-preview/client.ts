@@ -215,12 +215,13 @@ export function createPreviewApi(url: string, key: string) {
             if (error || !data?.session?.user) throw new Error('Could not sign in. Check your preview account details.');
             return data.session.user;
         },
-        async register(email: string, password: string): Promise<{ user: PreviewUser; signedIn: boolean }> {
+        async register(email: string, password: string): Promise<{ user: PreviewUser | null; signedIn: boolean }> {
             const { data, error } = await backend.auth.signUp.email({ email: email.trim().toLowerCase(), password });
-            if (error || !data?.user) {
-                throw new Error(emailSignUpErrorMessage(error, !data?.user));
-            }
-            return { user: data.user, signedIn: Boolean(data.session) };
+            if (error) throw new Error(emailSignUpErrorMessage(error));
+            // With required email verification, the SDK can return success with no
+            // session or user until the address is verified. That is a pending signup.
+            if (!data) throw new Error(emailSignUpErrorMessage(undefined));
+            return { user: data.user ?? null, signedIn: Boolean(data.session) };
         },
         async beginSocialSignIn(provider: KoliumSocialProvider): Promise<string> {
             if (!isKoliumSocialProvider(provider)) throw new Error('Proveedor de acceso no permitido.');
