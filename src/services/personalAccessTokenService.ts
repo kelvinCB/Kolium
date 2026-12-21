@@ -1,4 +1,3 @@
-import supabase from '../lib/supabaseClient';
 import { API_BASE_URL } from '../utils/apiConfig';
 
 export interface PersonalAccessToken {
@@ -19,6 +18,7 @@ interface TokenResponse {
 }
 
 const getAccessToken = async (): Promise<string> => {
+  const { default: supabase } = await import('../lib/supabaseClient');
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Not authenticated. Please log in.');
   return session.access_token;
