@@ -6,7 +6,7 @@ import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import {
   personalAccessTokenService,
-  PersonalAccessToken
+  type PersonalAccessToken
 } from '../../../services/personalAccessTokenService';
 
 interface AccountSettingsPanelProps {

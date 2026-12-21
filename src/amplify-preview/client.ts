@@ -7,6 +7,7 @@ import { createPreviewTimer } from './timer';
 import { createAmplifyTaskStore } from './tasks';
 import { createAmplifyFeatureRequests } from './featureRequests';
 import { taskDetailsColumns, type TaskFormDetails } from './taskFormDetails';
+import { emailSignUpErrorMessage } from './signupError';
 
 export type AiMode = 'description' | 'rewrite' | 'image';
 export type AiResult = { kind: 'text'; suggestion: string } | { kind: 'image'; blob: Blob };
@@ -217,10 +218,7 @@ export function createPreviewApi(url: string, key: string) {
         async register(email: string, password: string): Promise<{ user: PreviewUser; signedIn: boolean }> {
             const { data, error } = await backend.auth.signUp.email({ email: email.trim().toLowerCase(), password });
             if (error || !data?.user) {
-                if (error?.code === 'PASSWORD_TOO_SHORT') throw new Error('La contraseña debe tener al menos 12 caracteres.');
-                if (error?.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') throw new Error('Ya existe una cuenta con ese correo. Inicia sesión o recupera la contraseña.');
-                if (error?.code === 'EMAIL_PASSWORD_SIGN_UP_DISABLED') throw new Error('El registro con correo y contraseña aún no está habilitado en este entorno.');
-                throw new Error('No se pudo crear la cuenta. Revisa los datos e inténtalo de nuevo.');
+                throw new Error(emailSignUpErrorMessage(error, !data?.user));
             }
             return { user: data.user, signedIn: Boolean(data.session) };
         },
